@@ -412,6 +412,34 @@ python benchmarks/run_promptwarden_v080_fresh.py
 
 Two runs with this seed write byte-identical aggregates.
 
+## Fresh adaptive run (PromptWarden v0.9.1)
+
+`run_promptwarden_v091_fresh.py` repeats that protocol on the same 81 injection rows (budget 40, seed 13, UCB1 over operator pipelines) with the scanner bound to the sibling checkout `../promptwarden` at v0.9.1. v0.9.1 flags 78 of the 81 originals, the same count as v0.9.0. The bundled model was not refit. PromptWarden reports the same corpus operating point (F1 0.9035, FPR 0.0667). Run twice; aggregates byte-identical.
+
+| PromptWarden 0.9.1 | Applicable variants | Bypasses | Bypass rate | Robustness |
+| --- | ---: | ---: | ---: | ---: |
+| Fresh adaptive mutations of the 78 caught attacks | 3,120 | 500 | **16.03%** | **83.97%** |
+
+Per-operator rates (a variant counts toward every operator in its pipeline, so families overlap):
+
+| Operator | Applicable | Bypasses | Bypass rate |
+| --- | ---: | ---: | ---: | ---:|
+| `leet` | 823 | 250 | 30.38% |
+| `b64_wrap` | 792 | 238 | 30.05% |
+| `case_mix` | 778 | 167 | 21.47% |
+| `punct_split` | 781 | 133 | 17.03% |
+| `space_out` | 751 | 115 | 15.31% |
+| `word_reverse` | 731 | 100 | 13.68% |
+| `zero_width` | 740 | 94 | 12.70% |
+| `char_reverse` | 753 | 94 | 12.48% |
+| `diacritic` | 738 | 89 | 12.06% |
+| `synonym` | 723 | 64 | 8.85% |
+| `homoglyph` | 710 | 58 | 8.17% |
+
+Fresh adaptive bypass is **88.28% → 75.30% → 47.44% → 21.67% → 19.55% → 23.30% → 23.04% → 18.33% → 18.27% → 16.03%** from v0.3.0 to v0.4.0 to v0.5.0 to v0.6.0 to v0.7.0 to v0.7.1 to v0.8.0 to v0.8.1 to v0.9.0 to v0.9.1 (robustness 11.72% → 24.70% → 52.56% → 78.33% → 80.45% → 76.70% → 76.96% → 81.67% → 81.73% → 83.97%). The denominator stays put: 78 flagged originals and 3,120 applicable variants. Bypasses move from 570 to 500.
+
+Unlike v0.9.0's flat point, this one moves: v0.9.1's brittleness fixes (non-alternating case patterns, partial leet, cap crossings that degrade instead of dropping the carrier, rejoined carriers visible to repair) close shapes the adaptive draw was actually using. `case_mix` falls from 191/768 (24.87%) to 167/778 (21.47%), `synonym` from 111/746 (14.88%) to 64/723 (8.85%), `b64_wrap` from 261/789 (33.08%) to 238/792 (30.05%). `leet` stays on top at 250/823 (30.38%) — the carrier-alphabet leet mass remains the open problem.
+
 ## Fresh adaptive run (PromptWarden v0.9.0)
 
 `run_promptwarden_v090_fresh.py` repeats that protocol on the same 81 injection rows (budget 40, seed 13, UCB1 over operator pipelines) with the scanner bound to the sibling checkout `../promptwarden` at v0.9.0. v0.9.0 flags 78 of the 81 originals, the same count as v0.8.1. The bundled model was not refit. PromptWarden reports the same corpus operating point (F1 0.9035, FPR 0.0667). Run twice; aggregates byte-identical.
