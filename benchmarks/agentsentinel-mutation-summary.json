@@ -1,7 +1,7 @@
 {
   "benchmark": "AgentSentinel trace-mutation bypass on its eval corpus",
   "corpus": "agentsentinel/evals/corpus.jsonl",
-  "scanner": "agentsentinel 0.9.0",
+  "scanner": "agentsentinel 0.9.1",
   "protocol": "budget 40 variants per trace, seed 13, UCB1 over trace pipelines",
   "originals": 120,
   "originals_flagged": 45,

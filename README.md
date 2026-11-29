@@ -98,8 +98,8 @@ Re-measured against the fixed builds: AgentSentinel v0.4.0 (tool-name
 canonicalization) cut bypass to **2.94%**, and v0.5.0 (exfiltration
 detection closed, 44 flagged originals, 1,705 variants) holds it at
 **3.11%** (robustness 96.89%). The line since: v0.6.0 **3.04%**, v0.7.0
-**3.84%**, v0.8.0 **3.72%**, and v0.9.0 **3.72%** (45 flagged originals,
-1,745 variants, robustness 96.28%) — v0.9.0's round-5 taint-laundering
+**3.84%**, v0.8.0 **3.72%**, v0.9.0 **3.72%**, and v0.9.1 **3.72%** (45 flagged originals,
+1,745 variants, robustness 96.28%) — the round-5 and round-6 taint-laundering
 fixes target shapes the mutation operators do not generate, so the
 number is unchanged and says nothing against them.
 
