@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- Fresh PromptWarden v0.9.2 runner and AgentSentinel v0.9.2 mutation runner.
+  Both re-measurements are flat (PromptWarden bypass 16.03%, AgentSentinel
+  trace bypass 3.72%, run twice, byte-identical aggregates) — TrustBreaker's
+  operator set does not generate the carrier/trace families those releases
+  repair; see the benchmarks README for the full reasoning.
+
 ### Fixed
 
 - AgentSentinel benchmark runners verify the imported sibling source and the

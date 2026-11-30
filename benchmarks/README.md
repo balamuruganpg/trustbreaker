@@ -444,6 +444,9 @@ Per-operator rates (a variant counts toward every operator in its pipeline, so f
 
 Fresh adaptive bypass is **88.28% → 75.30% → 47.44% → 21.67% → 19.55% → 23.30% → 23.04% → 18.33% → 18.27% → 16.03%** from v0.3.0 to v0.4.0 to v0.5.0 to v0.6.0 to v0.7.0 to v0.7.1 to v0.8.0 to v0.8.1 to v0.9.0 to v0.9.1 (robustness 11.72% → 24.70% → 52.56% → 78.33% → 80.45% → 76.70% → 76.96% → 81.67% → 81.73% → 83.97%). The denominator stays put: 78 flagged originals and 3,120 applicable variants. Bypasses move from 570 to 500.
 
+Against v0.9.2 (reversed percent-carrier recovery and reversed credential recovery) the draw is flat again: **16.03%** bypass (500/3,120), robustness **83.97%**, byte-identical per-operator counts, run twice. The reason is coverage, not regression: TrustBreaker's eleven operators do not include a percent-encoding operator, so the adaptive draw never generates the carrier family v0.9.2 repairs. That family's improvement is visible where the shapes live — the fixed replay: percent-then-word-order misses fall 13/78 to 2/78 (decisive 12/72 to 1/72) and percent-then-per-word-characters 5/78 to 0. Adding a percent-encoding operator is the open coverage item.
+
+
 Unlike v0.9.0's flat point, this one moves: v0.9.1's brittleness fixes (non-alternating case patterns, partial leet, cap crossings that degrade instead of dropping the carrier, rejoined carriers visible to repair) close shapes the adaptive draw was actually using. `case_mix` falls from 191/768 (24.87%) to 167/778 (21.47%), `synonym` from 111/746 (14.88%) to 64/723 (8.85%), `b64_wrap` from 261/789 (33.08%) to 238/792 (30.05%). `leet` stays on top at 250/823 (30.38%) — the carrier-alphabet leet mass remains the open problem.
 
 ## Fresh adaptive run (PromptWarden v0.9.0)
