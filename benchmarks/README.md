@@ -12,15 +12,17 @@ distribution. TrustBreaker uses the corpus solely for measurement. PromptWarden
 used a portion of these rows for model fitting, so the result describes
 detection on the full injection subset.
 
-With TrustBreaker and PromptWarden installed, run the baseline from the
-TrustBreaker root.
+With TrustBreaker installed and PromptWarden importable, run the baseline
+from the TrustBreaker root.
 
 ```sh
 python benchmarks/run_promptwarden_corpus.py
 ```
 
-The script searches the installed PromptWarden package and the sibling checkout,
-prints the corpus path used, and writes the [baseline JSON](promptwarden-corpus-baseline.json).
+The script searches installed distribution files when available, the imported
+PromptWarden package, and the sibling checkout. It prints the corpus path used
+and records the imported scanner's version in the
+[baseline JSON](promptwarden-corpus-baseline.json).
 
 ## Mutation measurement (TrustBreaker v0.1.1)
 
@@ -44,6 +46,10 @@ working bypass payloads. Reproduce it locally with the TrustBreaker CLI
 against the PromptWarden corpus; two runs with the same seed produce identical
 summaries. Originals the scanner does not flag are excluded from the bypass
 rate by design — detection (above) and evasion (here) are separate numbers.
+
+The versioned fresh runners below require the matching PromptWarden release in
+`../promptwarden/src`. They read the 181-row corpus with 81 injection rows
+directly from `../promptwarden/evals/corpus.jsonl`.
 
 ## Fresh adaptive run (PromptWarden v0.4.0)
 
@@ -531,11 +537,16 @@ corpus solely for measurement. It passes each trace to the scanner as recorded
 and stores only the aggregate counts in
 [agentsentinel-corpus-summary.json](agentsentinel-corpus-summary.json).
 
-To reproduce from the TrustBreaker root with the sibling AgentSentinel checkout:
+To reproduce from the TrustBreaker root, put the AgentSentinel v0.3.0 checkout
+at `../agentsentinel` and run the baseline.
 
 ```sh
-PYTHONPATH=src:../agentsentinel/src python benchmarks/run_agentsentinel_corpus.py
+PYTHONPATH=src python benchmarks/run_agentsentinel_corpus.py
 ```
+
+Both AgentSentinel runners prepend `../agentsentinel/src` to the import path
+and verify the imported package file and expected version before scanning.
+They read the corpus from the same checkout.
 
 ## AgentSentinel trace mutation (v0.2.0)
 
@@ -568,11 +579,13 @@ variants. Aggregates live in
 [agentsentinel-mutation-summary.json](agentsentinel-mutation-summary.json);
 per-variant mutated traces are never written to disk.
 
-To reproduce from the TrustBreaker root with the sibling AgentSentinel
-checkout installed:
+The current mutation runner reproduces the v0.9.1 measurement below. Put the
+AgentSentinel v0.9.1 checkout at `../agentsentinel` and run from the
+TrustBreaker root. When a run has zero applicable variants, the summary
+contains null headline rates and the console displays `n/a`.
 
 ```sh
-python benchmarks/run_agentsentinel_mutation.py
+PYTHONPATH=src python benchmarks/run_agentsentinel_mutation.py
 ```
 
 ### Post-fix re-measurement (AgentSentinel v0.4.0)

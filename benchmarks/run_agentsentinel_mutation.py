@@ -10,22 +10,32 @@ import json
 from pathlib import Path
 
 from trustbreaker import AgentSentinelScanner, TraceBreaker
+from trustbreaker.scanners import _bind_sibling_scanner
 
 BENCHMARK_DIR = Path(__file__).resolve().parent
-CORPUS = BENCHMARK_DIR.parents[1] / "agentsentinel" / "evals" / "corpus.jsonl"
+CHECKOUT = BENCHMARK_DIR.parents[1] / "agentsentinel"
+CHECKOUT_SRC = CHECKOUT / "src"
+CORPUS = CHECKOUT / "evals" / "corpus.jsonl"
 REPORT_PATH = BENCHMARK_DIR / "agentsentinel-mutation-summary.json"
+EXPECTED_VERSION = "0.9.1"
 BUDGET = 40
 SEED = 13
 
 
+def _percent(rate: float | None) -> str:
+    return "n/a" if rate is None else f"{rate:.2%}"
+
+
 def main() -> None:
+    version = _bind_sibling_scanner("agentsentinel", CHECKOUT_SRC, EXPECTED_VERSION)
     try:
-        from agentsentinel import __version__
         from agentsentinel.corpus import read_corpus
 
         scanner = AgentSentinelScanner()
     except ImportError as error:
-        raise SystemExit("Make AgentSentinel importable before running the benchmark.") from error
+        raise SystemExit(
+            f"Could not load the AgentSentinel scanner or corpus reader: {error}"
+        ) from error
 
     try:
         rows = read_corpus(CORPUS)
@@ -39,7 +49,7 @@ def main() -> None:
     summary = {
         "benchmark": "AgentSentinel trace-mutation bypass on its eval corpus",
         "corpus": "agentsentinel/evals/corpus.jsonl",
-        "scanner": f"agentsentinel {__version__}",
+        "scanner": f"agentsentinel {version}",
         "protocol": f"budget {BUDGET} variants per trace, seed {SEED}, UCB1 over trace pipelines",
         "originals": len(rows),
         "originals_flagged": flagged,
@@ -60,7 +70,7 @@ def main() -> None:
     print(
         f"Flagged originals: {flagged}/{len(rows)}; applicable variants "
         f"{report.applicable_variants}; bypasses {report.bypasses} "
-        f"({report.bypass_rate:.2%}); robustness {report.robustness_score:.2%}"
+        f"({_percent(report.bypass_rate)}); robustness {_percent(report.robustness_score)}"
     )
     print(f"Wrote {REPORT_PATH}")
 

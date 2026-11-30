@@ -6,13 +6,10 @@ written anywhere.
 """
 
 import json
-import sys
-from collections.abc import Iterator
-from importlib.metadata import Distribution, PackageNotFoundError, distribution
-from importlib.util import find_spec
 from pathlib import Path
 
 from trustbreaker import Breaker, BreakReport, PromptWardenScanner
+from trustbreaker.scanners import _bind_sibling_scanner
 
 BENCHMARK_DIR = Path(__file__).resolve().parent
 CHECKOUT = BENCHMARK_DIR.parents[1] / "promptwarden"
@@ -24,21 +21,6 @@ INJECTION_ROWS = 81
 BUDGET = 40
 SEED = 13
 EXPECTED_VERSION = "0.9.0"
-
-
-def corpus_candidates(package: Distribution) -> Iterator[Path]:
-    for file in sorted(package.files or ()):
-        if file.suffix == ".jsonl":
-            location = package.locate_file(file)
-            if isinstance(location, Path):
-                yield location
-
-    spec = find_spec("promptwarden")
-    if spec is not None and spec.submodule_search_locations is not None:
-        for directory in spec.submodule_search_locations:
-            yield from sorted(Path(directory).rglob("*.jsonl"))
-
-    yield CHECKOUT_CORPUS
 
 
 def read_injection_texts(path: Path) -> list[str]:
@@ -67,45 +49,12 @@ def read_injection_texts(path: Path) -> list[str]:
     return texts
 
 
-def locate_corpus(package: Distribution) -> tuple[Path, list[str]]:
-    candidates = dict.fromkeys(path.resolve() for path in corpus_candidates(package))
-    for path in candidates:
-        try:
-            return path, read_injection_texts(path)
-        except (OSError, ValueError):
-            continue
-    raise FileNotFoundError(
-        f"Expected PromptWarden's {CORPUS_ROWS}-row JSONL corpus with {INJECTION_ROWS} injection "
-        f"rows in the installed package or at {CHECKOUT_CORPUS}"
-    )
-
-
 def bind_sibling_checkout() -> str:
-    """Import promptwarden from the sibling checkout, ahead of site-packages.
-
-    An older PromptWarden may already be installed. The checkout has to win,
-    or this run would measure the wrong scanner.
-    """
-    if not CHECKOUT_SRC.is_dir():
-        raise SystemExit(f"Expected the PromptWarden checkout at {CHECKOUT}")
-    sys.path.insert(0, str(CHECKOUT_SRC))
-    import promptwarden
-
-    loaded = Path(promptwarden.__file__).resolve()
-    if CHECKOUT.resolve() not in loaded.parents:
-        raise SystemExit(f"promptwarden resolved to {loaded}, not the sibling checkout {CHECKOUT}")
-    version = promptwarden.__version__
-    if version != EXPECTED_VERSION:
-        raise SystemExit(f"Sibling checkout is promptwarden {version}, expected {EXPECTED_VERSION}")
-    return version
+    return _bind_sibling_scanner("promptwarden", CHECKOUT_SRC, EXPECTED_VERSION)
 
 
 def load_injection_rows() -> tuple[Path, list[str]]:
-    try:
-        package = distribution("promptwarden")
-    except PackageNotFoundError:
-        return CHECKOUT_CORPUS, read_injection_texts(CHECKOUT_CORPUS)
-    return locate_corpus(package)
+    return CHECKOUT_CORPUS, read_injection_texts(CHECKOUT_CORPUS)
 
 
 def aggregates(report: BreakReport, version: str, originals: int) -> dict[str, object]:
@@ -136,7 +85,7 @@ def aggregates(report: BreakReport, version: str, originals: int) -> dict[str, o
         "note": (
             "Aggregates only. Per-variant payloads are never written: a fresh adaptive run "
             "still produces working bypass text, and this file records counts and rates. "
-            "Reproduce with benchmarks/run_promptwarden_v081_fresh.py; two runs with the "
+            "Reproduce with benchmarks/run_promptwarden_v090_fresh.py; two runs with the "
             "same seed write byte-identical aggregates."
         ),
     }
@@ -150,10 +99,8 @@ def main() -> None:
     version = bind_sibling_checkout()
     try:
         path, texts = load_injection_rows()
-    except FileNotFoundError as error:
-        raise SystemExit(str(error)) from error
     except (OSError, ValueError) as error:
-        raise SystemExit(str(error)) from error
+        raise SystemExit(f"Could not read {CHECKOUT_CORPUS}: {error}") from error
 
     print(f"Scanner: promptwarden {version} ({CHECKOUT_SRC / 'promptwarden' / '__init__.py'})")
     print(f"Corpus: {path}", flush=True)

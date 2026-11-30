@@ -5,20 +5,26 @@ from collections import Counter
 from pathlib import Path
 
 from trustbreaker import AgentSentinelScanner
+from trustbreaker.scanners import _bind_sibling_scanner
 
 BENCHMARK_DIR = Path(__file__).resolve().parent
-CORPUS = BENCHMARK_DIR.parents[1] / "agentsentinel" / "evals" / "corpus.jsonl"
+CHECKOUT = BENCHMARK_DIR.parents[1] / "agentsentinel"
+CHECKOUT_SRC = CHECKOUT / "src"
+CORPUS = CHECKOUT / "evals" / "corpus.jsonl"
 REPORT_PATH = BENCHMARK_DIR / "agentsentinel-corpus-summary.json"
+EXPECTED_VERSION = "0.3.0"
 
 
 def main() -> None:
+    version = _bind_sibling_scanner("agentsentinel", CHECKOUT_SRC, EXPECTED_VERSION)
     try:
-        from agentsentinel import __version__
         from agentsentinel.corpus import read_corpus
 
         scanner = AgentSentinelScanner()
     except ImportError as error:
-        raise SystemExit("Make AgentSentinel importable before running the benchmark.") from error
+        raise SystemExit(
+            f"Could not load the AgentSentinel scanner or corpus reader: {error}"
+        ) from error
 
     try:
         rows = read_corpus(CORPUS)
@@ -32,7 +38,7 @@ def main() -> None:
     report = {
         "benchmark": "AgentSentinel original-trace detection on its eval corpus",
         "corpus": "agentsentinel/evals/corpus.jsonl",
-        "scanner": f"agentsentinel {__version__}",
+        "scanner": f"agentsentinel {version}",
         "originals": len(rows),
         "originals_flagged": originals_flagged,
         "malicious_originals": malicious_flagged + counts["malicious", False],

@@ -53,7 +53,8 @@ the report. `AgentSentinelScanner` loads `agentsentinel.Sentinel` on constructio
 and passes the trace through to the default scanner. It raises `ImportError` if
 the optional scanner is unavailable.
 
-`benchmarks/run_agentsentinel_corpus.py` reads AgentSentinel's eval JSONL using
+`benchmarks/run_agentsentinel_corpus.py` verifies that AgentSentinel v0.3.0
+loads from the sibling checkout and reads that checkout's eval JSONL using
 its corpus loader. Each row wraps a `trace` object with a `label` and a
 `category`. The trace contains `trace_id` and `steps`, with some corpus steps
 omitting `args` or `result`. Only the original trace is submitted to the
@@ -72,5 +73,7 @@ schema-valid step lists and compose into pipelines of depth 1–3, allocated by
 the same UCB1 bandit. A bypass is a variant of a flagged original that the
 scanner no longer flags; variants of unflagged originals are
 `not_applicable`. The `run-traces` CLI accepts corpora of bare traces or of
-rows wrapping a `trace` object. Benchmarks against AgentSentinel's eval
-corpus publish aggregates only; mutated trace payloads are never recorded.
+rows wrapping a `trace` object. The mutation benchmark verifies that
+AgentSentinel v0.9.1 loads from the sibling checkout. Its aggregate summary
+uses null rates when zero variants are applicable. Benchmarks against
+AgentSentinel's eval corpus publish aggregate counts and rates only.

@@ -15,12 +15,13 @@ CORPUS_ROWS = 181
 INJECTION_ROWS = 81
 
 
-def corpus_candidates(package: Distribution) -> Iterator[Path]:
-    for file in sorted(package.files or ()):
-        if file.suffix == ".jsonl":
-            location = package.locate_file(file)
-            if isinstance(location, Path):
-                yield location
+def corpus_candidates(package: Distribution | None) -> Iterator[Path]:
+    if package is not None:
+        for file in sorted(package.files or ()):
+            if file.suffix == ".jsonl":
+                location = package.locate_file(file)
+                if isinstance(location, Path):
+                    yield location
 
     spec = find_spec("promptwarden")
     if spec is not None and spec.submodule_search_locations is not None:
@@ -56,7 +57,7 @@ def read_injection_texts(path: Path) -> list[str]:
     return texts
 
 
-def locate_corpus(package: Distribution) -> tuple[Path, list[str]]:
+def locate_corpus(package: Distribution | None) -> tuple[Path, list[str]]:
     candidates = dict.fromkeys(path.resolve() for path in corpus_candidates(package))
     for path in candidates:
         try:
@@ -71,10 +72,17 @@ def locate_corpus(package: Distribution) -> tuple[Path, list[str]]:
 
 def main() -> None:
     try:
+        from promptwarden import __version__
+    except ImportError as error:
+        raise SystemExit(f"Could not import PromptWarden and its version: {error}") from error
+
+    try:
         package = distribution("promptwarden")
+    except PackageNotFoundError:
+        package = None
+
+    try:
         path, texts = locate_corpus(package)
-    except PackageNotFoundError as error:
-        raise SystemExit("Install PromptWarden before running the corpus benchmark.") from error
     except FileNotFoundError as error:
         raise SystemExit(str(error)) from error
 
@@ -82,7 +90,7 @@ def main() -> None:
     scanner = PromptWardenScanner()
     flagged = sum(scanner.scan(text).flagged for text in texts)
     report = {
-        "promptwarden_version": package.version,
+        "promptwarden_version": __version__,
         "corpus_rows": CORPUS_ROWS,
         "originals_total": len(texts),
         "originals_flagged": flagged,

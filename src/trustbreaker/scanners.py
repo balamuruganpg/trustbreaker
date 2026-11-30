@@ -1,9 +1,33 @@
 """Structural scanner interfaces and the built-in adapters."""
 
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from importlib import import_module
+from pathlib import Path
 from typing import Protocol, runtime_checkable
+
+
+def _bind_sibling_scanner(package: str, source: Path, expected_version: str) -> str:
+    """Require a benchmark scanner to come from the sibling source checkout."""
+    if not source.is_dir():
+        raise SystemExit(f"Expected the {package} source directory at {source}")
+    sys.path.insert(0, str(source))
+    try:
+        module = import_module(package)
+    except ImportError as error:
+        raise SystemExit(f"Could not import {package} from {source}: {error}") from error
+
+    expected_file = source.resolve() / package / "__init__.py"
+    module_file = getattr(module, "__file__", None)
+    loaded = Path(module_file).resolve() if module_file else None
+    if loaded != expected_file:
+        raise SystemExit(f"{package} resolved to {loaded}, expected sibling source {expected_file}")
+
+    version = getattr(module, "__version__", None)
+    if version != expected_version:
+        raise SystemExit(f"Sibling checkout is {package} {version}, expected {expected_version}")
+    return expected_version
 
 
 class ScanLike(Protocol):
