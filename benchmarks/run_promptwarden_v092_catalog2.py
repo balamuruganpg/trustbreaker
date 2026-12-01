@@ -9,8 +9,8 @@ import json
 from pathlib import Path
 
 from trustbreaker import Breaker, BreakReport, PromptWardenScanner
-from trustbreaker.operators import CATALOG_VERSION
 from trustbreaker._benchmark_output import write_aggregate_summary
+from trustbreaker.operators import CATALOG_VERSION
 from trustbreaker.scanners import _bind_sibling_scanner
 
 BENCHMARK_DIR = Path(__file__).resolve().parent
