@@ -6,10 +6,10 @@ traces are never written anywhere: the full report exists only in memory
 for the duration of the run.
 """
 
-import json
 from pathlib import Path
 
 from trustbreaker import AgentSentinelScanner, TraceBreaker
+from trustbreaker._benchmark_output import write_aggregate_summary
 from trustbreaker.scanners import _bind_sibling_scanner
 
 BENCHMARK_DIR = Path(__file__).resolve().parent
@@ -66,7 +66,7 @@ def main() -> None:
             for name, stats in report.per_operator.items()
         },
     }
-    REPORT_PATH.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    write_aggregate_summary(REPORT_PATH, summary)
     print(
         f"Flagged originals: {flagged}/{len(rows)}; applicable variants "
         f"{report.applicable_variants}; bypasses {report.bypasses} "

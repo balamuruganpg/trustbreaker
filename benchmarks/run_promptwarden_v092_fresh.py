@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 from trustbreaker import Breaker, BreakReport, PromptWardenScanner
+from trustbreaker._benchmark_output import write_aggregate_summary
 from trustbreaker.scanners import _bind_sibling_scanner
 
 BENCHMARK_DIR = Path(__file__).resolve().parent
@@ -106,10 +107,7 @@ def main() -> None:
     print(f"Corpus: {path}", flush=True)
     report = Breaker(PromptWardenScanner(), budget_per_text=BUDGET, seed=SEED).attack(texts)
     summary = aggregates(report, version, len(texts))
-    payload = json.dumps(summary, indent=2, allow_nan=False) + "\n"
-    if '"text"' in payload or '"variants"' in payload:
-        raise SystemExit("Refusing to write a report that contains per-variant payloads.")
-    REPORT_PATH.write_text(payload, encoding="utf-8")
+    write_aggregate_summary(REPORT_PATH, summary)
     print(f"{'Operator':<14} {'Applicable':>10} {'Bypasses':>8} {'Bypass rate':>12}")
     for name, stats in report.per_operator.items():
         print(

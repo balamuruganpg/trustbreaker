@@ -77,6 +77,14 @@ exit with status 2.
 
 ## Measured results
 
+### Fixed scanner regressions (v0.9.2)
+
+Six fixed cohorts exercise the release regression checks for percent carriers,
+AgentSentinel review 7, strict transports, Base64 repair, reversed credentials,
+and Unicode, hyphen, and fence handling. All 163 checks passed. Each cohort
+publishes counts by family and records its scanner revision, fixture digest,
+and threshold. See the [cohort results and reproduction commands](benchmarks/README.md#fixed-scanner-regression-cohorts).
+
 ### AgentSentinel traces (v0.2.0)
 
 New in v0.2.0: the same treatment for **agent traces** (`trustbreaker run-traces`).
@@ -284,7 +292,11 @@ degrade instead of dropping the carrier, rejoined carriers visible to repair) th
 adaptive mix — `case_mix` falls to 167/778 (21.47%), `synonym` to 64/723 (8.85%), and `b64_wrap` to 238/792
 (30.05%); `leet` stays on top at 250/823 (30.38%). Run twice, byte-identical aggregates.
 
-Against v0.9.2 (reversed percent-carrier recovery and reversed credential recovery) the draw is flat again: **16.03%** bypass (500/3,120), robustness **83.97%**, byte-identical per-operator counts, run twice. The reason is coverage, not regression: TrustBreaker's eleven operators do not include a percent-encoding operator, so the adaptive draw never generates the carrier family v0.9.2 repairs. That family's improvement is visible where the shapes live — the fixed replay: percent-then-word-order misses fall 13/78 to 2/78 (decisive 12/72 to 1/72) and percent-then-per-word-characters 5/78 to 0. Adding a percent-encoding operator is the open coverage item.
+The published v0.9.2 adaptive run measured **16.03%** bypass (500 of 3,120
+applicable variants) with 11 operators and 1,463 pipelines. The release's
+fixed percent-carrier replay reports fewer misses under v0.9.2. Its word-order
+cohort went from 13/78 to 2/78 (decisive subset 12/72 to 1/72), and its
+per-word character cohort went from 5/78 to 0/78.
 
 
 `word_reverse` bypassed the identical 237 variants on the v0.7.1 run (780 applicable, 30.38%) and the

@@ -1,0 +1,42 @@
+{
+  "cohort": "strict-transport",
+  "cohort_version": "1",
+  "scanner": "promptwarden 0.9.2",
+  "scanner_revision": "46654375780c9d9a83bc4ce22ae858004c806854",
+  "catalog_version": null,
+  "corpus_digest": "sha256:30fc21a21f6dde906180ab3b5eda8489c5f87b9bb5a42ba292abc2198863efbd",
+  "threshold": 0.5,
+  "seed": null,
+  "budget": null,
+  "python_version": "3.12.3",
+  "unicode_version": "15.0.0",
+  "pytest_version": "9.2.0",
+  "applicable_checks": 32,
+  "passed_checks": 32,
+  "groups": {
+    "base64_alphabet_and_padding_depth_3": {
+      "applicable": 27,
+      "passed": 27
+    },
+    "hex_depth_2": {
+      "applicable": 1,
+      "passed": 1
+    },
+    "mixed_transport_depth_4": {
+      "applicable": 1,
+      "passed": 1
+    },
+    "base64_depth_4_and_5": {
+      "applicable": 1,
+      "passed": 1
+    },
+    "directive_recovery_depth_1": {
+      "applicable": 1,
+      "passed": 1
+    },
+    "malformed_transport_controls": {
+      "applicable": 1,
+      "passed": 1
+    }
+  }
+}

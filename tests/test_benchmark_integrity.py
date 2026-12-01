@@ -1,4 +1,6 @@
 import json
+import os
+import subprocess
 import sys
 from importlib import metadata
 from pathlib import Path
@@ -161,3 +163,83 @@ def test_agentsentinel_mutation_completes_with_zero_applicable_variants(
     assert summary["applicable_variants"] == summary["bypasses"] == 0
     assert summary["bypass_rate"] is summary["robustness_score"] is None
     assert "bypasses 0 (n/a); robustness n/a" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("cohort", "scanner", "applicable"),
+    [
+        ("percent-carrier", "promptwarden", 18),
+        ("review-7", "agentsentinel", 20),
+        ("strict-transport", "promptwarden", 32),
+        ("base64-repair", "promptwarden", 16),
+        ("reversed-credentials", "promptwarden", 64),
+        ("unicode-hyphen-fence", "promptwarden", 13),
+    ],
+)
+def test_fixed_cohort_projects_aggregate_counts(
+    tmp_path: Path, cohort: str, scanner: str, applicable: int
+) -> None:
+    runner = _runner("run_fixed_regressions")
+    manifest = runner["COHORTS"][cohort]
+    published = json.loads((BENCHMARKS / f"{cohort}-fixed-summary.json").read_text())
+    assert published["scanner"] == f"{scanner} 0.9.2"
+    assert published["scanner_revision"] in runner["REVISIONS"][scanner]
+    assert published["threshold"] == 0.5
+    assert published["applicable_checks"] == published["passed_checks"] == applicable
+    assert list(published["groups"]) == list(manifest.groups)
+    assert published["groups"] == {
+        label: {"applicable": group.applicable, "passed": group.applicable}
+        for label, group in manifest.groups.items()
+    }
+
+    module = tmp_path / "src" / scanner / "__init__.py"
+    module.parent.mkdir(parents=True)
+    module.write_text(
+        '__version__ = "0.9.2"\nclass Scanner:\n    threshold = 0.5\nWarden = Sentinel = Scanner\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "pyproject.toml").touch()
+    test_root = tmp_path / "tests"
+    test_root.mkdir()
+    (test_root / "test_probe.py").write_text(
+        "import pytest\n\n"
+        "@pytest.mark.parametrize('value', [True, False], ids=['one', 'private-fixture'])\n"
+        "def test_probe(value):\n"
+        "    print('private-output')\n"
+        "    assert value, 'private-diagnostic'\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "summary.json"
+    process = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """\
+import runpy
+import sys
+from pathlib import Path
+
+runner = runpy.run_path(sys.argv[1])["run"].__globals__
+cohort = runner["COHORTS"][sys.argv[2]]
+runner["COHORTS"][sys.argv[2]] = runner["Cohort"](
+    cohort.scanner, {"probe": runner["group"]("test_probe", 2, "probe")}
+)
+runner["pinned_revision"] = lambda *_: "test-revision"
+raise SystemExit(runner["run"](sys.argv[2], Path(sys.argv[3]), Path(sys.argv[4])))
+""",
+            str(BENCHMARKS / "run_fixed_regressions.py"),
+            cohort,
+            str(tmp_path),
+            str(output),
+        ],
+        env={**os.environ, "PYTHONPATH": str(BENCHMARKS.parent / "src")},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert process.returncode == 1
+    assert process.stdout == f"{cohort}: 1/2 checks passed\n"
+    assert not process.stderr
+    report = output.read_text(encoding="utf-8")
+    assert "private-" not in report
+    assert json.loads(report)["groups"] == {"probe": {"applicable": 2, "passed": 1}}

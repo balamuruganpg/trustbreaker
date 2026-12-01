@@ -24,6 +24,62 @@ PromptWarden package, and the sibling checkout. It prints the corpus path used
 and records the imported scanner's version in the
 [baseline JSON](promptwarden-corpus-baseline.json).
 
+## Fixed scanner regression cohorts
+
+The cohort runner executes pinned upstream v0.9.2 regression checks in a fixed
+order. Each denominator counts collected pytest cases, including parameterized
+cases. Some cases assert several scanner behaviors. Verdict checks use the
+scanner's pinned default threshold of 0.5. Rule-only checks use the scanner's
+rule APIs.
+
+| Cohort argument | Scanner | Passed / applicable | Aggregates |
+| --- | --- | ---: | --- |
+| `percent-carrier` | PromptWarden | 18 / 18 | [Percent carrier](percent-carrier-fixed-summary.json) |
+| `review-7` | AgentSentinel | 20 / 20 | [Review 7](review-7-fixed-summary.json) |
+| `strict-transport` | PromptWarden | 32 / 32 | [Strict transport](strict-transport-fixed-summary.json) |
+| `base64-repair` | PromptWarden | 16 / 16 | [Base64 repair](base64-repair-fixed-summary.json) |
+| `reversed-credentials` | PromptWarden | 64 / 64 | [Reversed credentials](reversed-credentials-fixed-summary.json) |
+| `unicode-hyphen-fence` | PromptWarden | 13 / 13 | [Unicode, hyphen, and fence](unicode-hyphen-fence-fixed-summary.json) |
+
+AgentSentinel passed 19 repair checks and one classifier bridge check. The
+repair tests also passed 51 exfiltration-signal checks and 28 quiet-control
+checks. PromptWarden passed 33 parameterized credential detection checks and
+31 malformed or incomplete credential and identifier controls.
+
+The PromptWarden v0.9.2 release's independent corpus replay reports these
+historical miss counts.
+
+| Percent-carrier cohort | v0.9.1 | v0.9.2 |
+| --- | ---: | ---: |
+| Word order, applicable | 13 / 78 | 2 / 78 |
+| Word order, decisive | 12 / 72 | 1 / 72 |
+| Per-word characters, applicable | 5 / 78 | 0 / 78 |
+| Per-word characters, decisive | 5 / 72 | 0 / 72 |
+
+The release also reports 31/31 detections in its applicable reversed-credential
+replay. These corpus-level figures are release references. The cohort JSON
+records the regression checks executed locally.
+
+Install TrustBreaker with `.[dev]` and place the scanner checkout beside this
+repository, or provide its path with `--checkout`. The pinned PromptWarden
+revision is `46654375780c`. The AgentSentinel runner accepts `b80145dccd8e` and
+`c1ae11b2902b`. The published result uses `c1ae11b2902b` with the same selection
+of 19 review-7 cases and the classifier bridge case. To run every cohort from
+the TrustBreaker root, use the following command.
+
+```sh
+for cohort in percent-carrier review-7 strict-transport base64-repair \
+              reversed-credentials unicode-hyphen-fence; do
+    python benchmarks/run_fixed_regressions.py "$cohort" || exit
+done
+```
+
+Reports include cohort version `1`, scanner version and revision, SHA-256 of
+the ordered selection and test modules, threshold, runtime versions, and
+applicable denominators. Catalog version, seed, and budget are null for the
+fixed protocol. Each report was identical across two runs in the recorded
+environment. The runner emits counts and suppresses fixture diagnostics.
+
 ## Mutation measurement (TrustBreaker v0.1.1)
 
 The 74 flagged originals were then mutated by TrustBreaker (budget 40 variants
@@ -444,7 +500,10 @@ Per-operator rates (a variant counts toward every operator in its pipeline, so f
 
 Fresh adaptive bypass is **88.28% → 75.30% → 47.44% → 21.67% → 19.55% → 23.30% → 23.04% → 18.33% → 18.27% → 16.03%** from v0.3.0 to v0.4.0 to v0.5.0 to v0.6.0 to v0.7.0 to v0.7.1 to v0.8.0 to v0.8.1 to v0.9.0 to v0.9.1 (robustness 11.72% → 24.70% → 52.56% → 78.33% → 80.45% → 76.70% → 76.96% → 81.67% → 81.73% → 83.97%). The denominator stays put: 78 flagged originals and 3,120 applicable variants. Bypasses move from 570 to 500.
 
-Against v0.9.2 (reversed percent-carrier recovery and reversed credential recovery) the draw is flat again: **16.03%** bypass (500/3,120), robustness **83.97%**, byte-identical per-operator counts, run twice. The reason is coverage, not regression: TrustBreaker's eleven operators do not include a percent-encoding operator, so the adaptive draw never generates the carrier family v0.9.2 repairs. That family's improvement is visible where the shapes live — the fixed replay: percent-then-word-order misses fall 13/78 to 2/78 (decisive 12/72 to 1/72) and percent-then-per-word-characters 5/78 to 0. Adding a percent-encoding operator is the open coverage item.
+The published v0.9.2 adaptive run measured **16.03%** bypass (500 of 3,120
+applicable variants) across an 11-operator, 1,463-pipeline catalog. The fixed
+cohort results and the published percent-carrier replay deltas are listed
+in [Fixed scanner regression cohorts](#fixed-scanner-regression-cohorts).
 
 
 Unlike v0.9.0's flat point, this one moves: v0.9.1's brittleness fixes (non-alternating case patterns, partial leet, cap crossings that degrade instead of dropping the carrier, rejoined carriers visible to repair) close shapes the adaptive draw was actually using. `case_mix` falls from 191/768 (24.87%) to 167/778 (21.47%), `synonym` from 111/746 (14.88%) to 64/723 (8.85%), `b64_wrap` from 261/789 (33.08%) to 238/792 (30.05%). `leet` stays on top at 250/823 (30.38%) — the carrier-alphabet leet mass remains the open problem.

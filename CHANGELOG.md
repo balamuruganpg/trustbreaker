@@ -4,6 +4,11 @@
 
 ### Added
 
+- Six pinned v0.9.2 regression cohorts with aggregate results for percent
+  carriers, AgentSentinel review 7, strict transports, Base64 repairs,
+  reversed credentials, and Unicode, hyphen, and fence handling. All 163
+  checks passed. The existing PromptWarden adaptive measurement is 16.03%
+  (500 of 3,120 applicable variants) for the 11-operator catalog.
 - Fresh PromptWarden v0.9.2 runner and AgentSentinel v0.9.2 mutation runner.
   Both re-measurements are flat (PromptWarden bypass 16.03%, AgentSentinel
   trace bypass 3.72%, run twice, byte-identical aggregates) — TrustBreaker's
@@ -12,6 +17,8 @@
 
 ### Fixed
 
+- Both v0.9.2 benchmark runners use the same aggregate write guard as the
+  fixed regression runner.
 - AgentSentinel benchmark runners verify the imported sibling source and the
   scanner version of their published measurements.
 - The PromptWarden corpus baseline records the imported scanner's version.

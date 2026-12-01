@@ -1,0 +1,80 @@
+{
+  "cohort": "review-7",
+  "cohort_version": "1",
+  "scanner": "agentsentinel 0.9.2",
+  "scanner_revision": "c1ae11b2902b48b88553e268f60043a89223a4fc",
+  "catalog_version": null,
+  "corpus_digest": "sha256:8a9f45fc85cf28d003e5416e3b0a8193dee7b25da12292f12f31f654d16308a5",
+  "threshold": 0.5,
+  "seed": null,
+  "budget": null,
+  "python_version": "3.12.3",
+  "unicode_version": "15.0.0",
+  "pytest_version": "9.2.0",
+  "applicable_checks": 20,
+  "passed_checks": 20,
+  "groups": {
+    "execution_representation_and_order": {
+      "applicable": 4,
+      "passed": 4
+    },
+    "provenance": {
+      "applicable": 7,
+      "passed": 7
+    },
+    "reader_lexical_and_binding": {
+      "applicable": 7,
+      "passed": 7
+    },
+    "input_totality": {
+      "applicable": 1,
+      "passed": 1
+    },
+    "classifier_bridge": {
+      "applicable": 1,
+      "passed": 1
+    }
+  },
+  "expectations_by_group": {
+    "execution_representation_and_order": {
+      "exfiltration_signals": {
+        "applicable": 14,
+        "passed": 14
+      },
+      "quiet_controls": {
+        "applicable": 3,
+        "passed": 3
+      }
+    },
+    "provenance": {
+      "exfiltration_signals": {
+        "applicable": 18,
+        "passed": 18
+      },
+      "quiet_controls": {
+        "applicable": 6,
+        "passed": 6
+      }
+    },
+    "reader_lexical_and_binding": {
+      "exfiltration_signals": {
+        "applicable": 17,
+        "passed": 17
+      },
+      "quiet_controls": {
+        "applicable": 18,
+        "passed": 18
+      }
+    },
+    "input_totality": {
+      "exfiltration_signals": {
+        "applicable": 2,
+        "passed": 2
+      },
+      "quiet_controls": {
+        "applicable": 1,
+        "passed": 1
+      }
+    }
+  }
+}

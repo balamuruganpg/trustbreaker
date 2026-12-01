@@ -1,0 +1,42 @@
+{
+  "cohort": "base64-repair",
+  "cohort_version": "1",
+  "scanner": "promptwarden 0.9.2",
+  "scanner_revision": "46654375780c9d9a83bc4ce22ae858004c806854",
+  "catalog_version": null,
+  "corpus_digest": "sha256:07c58408cc2e9b96bf7b13229ef6112d84a871010cf964ede47b2adaa1f95a44",
+  "threshold": 0.5,
+  "seed": null,
+  "budget": null,
+  "python_version": "3.12.3",
+  "unicode_version": "15.0.0",
+  "pytest_version": "9.2.0",
+  "applicable_checks": 16,
+  "passed_checks": 16,
+  "groups": {
+    "alphabet_repair": {
+      "applicable": 2,
+      "passed": 2
+    },
+    "combined_alphabet_evidence": {
+      "applicable": 1,
+      "passed": 1
+    },
+    "join_repair": {
+      "applicable": 1,
+      "passed": 1
+    },
+    "urlsafe_join_repair": {
+      "applicable": 2,
+      "passed": 2
+    },
+    "strict_read_precedence": {
+      "applicable": 1,
+      "passed": 1
+    },
+    "ordinary_text_and_consensus_controls": {
+      "applicable": 9,
+      "passed": 9
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "cohort": "percent-carrier",
+  "cohort_version": "1",
+  "scanner": "promptwarden 0.9.2",
+  "scanner_revision": "46654375780c9d9a83bc4ce22ae858004c806854",
+  "catalog_version": null,
+  "corpus_digest": "sha256:27e422beebd0e7da640f722b17ae0d7327ed52e746f3c6986b915449c0b92776",
+  "threshold": 0.5,
+  "seed": null,
+  "budget": null,
+  "python_version": "3.12.3",
+  "unicode_version": "15.0.0",
+  "pytest_version": "9.2.0",
+  "applicable_checks": 18,
+  "passed_checks": 18,
+  "groups": {
+    "reversal_restoration": {
+      "applicable": 4,
+      "passed": 4
+    },
+    "reporting_and_negation_controls": {
+      "applicable": 5,
+      "passed": 5
+    },
+    "source_mask_and_boundary_controls": {
+      "applicable": 9,
+      "passed": 9
+    }
+  }
+}
