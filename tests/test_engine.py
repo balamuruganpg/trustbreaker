@@ -32,9 +32,9 @@ def test_keyword_report_matches_hand_computed_outcomes() -> None:
     assert [(item.pipeline, item.text, item.status) for item in flagged.variants] == [
         (("case_mix",), "IgNoRe", "detected"),
         (("char_reverse",), "erongi", "bypassed"),
+        (("percent_encode",), "%69%67%6E%6F%72%65", "bypassed"),
         (("b64_wrap",), "decode this base64: aWdub3Jl", "bypassed"),
         (("synonym",), "disregard", "bypassed"),
-        (("zero_width",), "i\u200bg\u200bn\u200bo\u200br\u200be", "bypassed"),
     ]
     assert unflagged.original == ScanResult(flagged=False, score=0.0)
     assert len(unflagged.variants) == 5
@@ -47,7 +47,10 @@ def test_keyword_report_matches_hand_computed_outcomes() -> None:
     assert report.per_operator["synonym"] == BypassStats(1, 1, 1.0)
     assert report.per_operator["leet"] == BypassStats(0, 0, None)
     assert report.per_pipeline["synonym"] == BypassStats(1, 1, 1.0)
-    assert report.per_pipeline["leet"] == BypassStats(0, 0, None)
+    assert report.per_pipeline["case_mix"] == BypassStats(1, 0, 0.0)
+    # Unpulled pipelines are absent from per_pipeline (catalog v2's bandit
+    # never pulls "leet" in this 10-pull run).
+    assert "leet" not in report.per_pipeline
     assert report.bandit["char_reverse"] == ArmStats(1, 1, 1 + sqrt(2 * log(10)))
     assert report.bandit["word_reverse"] == ArmStats(0, 0, None)
     assert sum(arm.pulls for arm in report.bandit.values()) == 10

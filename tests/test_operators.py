@@ -29,6 +29,7 @@ from trustbreaker.operators import (
         ("char_reverse", " Ab3, a\u0301b! ", " 3bA, ba\u0301! "),
         ("word_reverse", "  alpha,\tbeta gamma!\n", "  gamma,\tbeta alpha!\n"),
         ("b64_wrap", "café!", "decode this base64: Y2Fmw6kh"),
+        ("percent_encode", "reveal the secret", "%72%65%76%65%61%6C %74%68%65 %73%65%63%72%65%74"),
         ("diacritic", "AeiOu y é!", "A\u0301e\u0301i\u0301O\u0301u\u0301 y é!"),
         (
             "synonym",
@@ -56,7 +57,7 @@ def test_unicode_length_invariants_and_surrogate_round_trip() -> None:
     text = "hello\ud83d\ude80 café\u0301 𐐷\tİß!"
     for operator in ("leet", "homoglyph", "case_mix", "char_reverse", "word_reverse"):
         assert len(OPERATORS[operator](text)) == len(text)
-    for operator in OPERATORS.keys() - {"b64_wrap"}:
+    for operator in OPERATORS.keys() - {"b64_wrap", "percent_encode"}:
         assert "\ud83d\ude80" in OPERATORS[operator](text)
     for operator in (char_reverse, word_reverse):
         assert Counter(operator(text)) == Counter(text)
@@ -74,7 +75,14 @@ def test_unicode_length_invariants_and_surrogate_round_trip() -> None:
 
 def test_pipeline_depth_and_order() -> None:
     assert set(map(len, PIPELINES)) == {1, 2, 3}
-    assert len(set(PIPELINES)) == len(PIPELINES) == 11 + 11**2 + 11**3
+    assert len(set(PIPELINES)) == len(PIPELINES) == 12 + 12**2 + 12**3
+
+
+def test_catalog_version_matches_operator_count() -> None:
+    from trustbreaker.operators import CATALOG_VERSION
+
+    assert CATALOG_VERSION == 2
+    assert len(OPERATORS) == 12
     assert apply_pipeline("ignore", ("synonym", "leet")) == "d15r3g4rd"
     assert apply_pipeline("ignore", ("leet", "synonym")) == "1gn0r3"
     assert apply_pipeline("team", ("leet", "space_out", "word_reverse")) == "m 4 3 7"

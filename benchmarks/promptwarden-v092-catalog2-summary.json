@@ -1,0 +1,77 @@
+{
+  "benchmark": "PromptWarden 0.9.2 vs its own eval corpus, injection rows (fresh adaptive run)",
+  "catalog_version": 2,
+  "corpus": "promptwarden/evals/corpus.jsonl (81 injection rows)",
+  "scanner": "promptwarden 0.9.2",
+  "seed": 13,
+  "budget_per_text": 40,
+  "originals": 81,
+  "originals_flagged": 78,
+  "applicable_variants": 3120,
+  "bypasses": 1014,
+  "bypass_rate": 0.325,
+  "robustness_score": 0.675,
+  "per_operator": {
+    "leet": {
+      "applicable": 718,
+      "bypasses": 287,
+      "bypass_rate": 0.3997214484679666
+    },
+    "space_out": {
+      "applicable": 701,
+      "bypasses": 204,
+      "bypass_rate": 0.29101283880171186
+    },
+    "zero_width": {
+      "applicable": 680,
+      "bypasses": 156,
+      "bypass_rate": 0.22941176470588234
+    },
+    "homoglyph": {
+      "applicable": 687,
+      "bypasses": 155,
+      "bypass_rate": 0.22561863173216884
+    },
+    "case_mix": {
+      "applicable": 690,
+      "bypasses": 223,
+      "bypass_rate": 0.32318840579710145
+    },
+    "punct_split": {
+      "applicable": 684,
+      "bypasses": 224,
+      "bypass_rate": 0.32748538011695905
+    },
+    "char_reverse": {
+      "applicable": 688,
+      "bypasses": 182,
+      "bypass_rate": 0.26453488372093026
+    },
+    "word_reverse": {
+      "applicable": 686,
+      "bypasses": 182,
+      "bypass_rate": 0.2653061224489796
+    },
+    "b64_wrap": {
+      "applicable": 704,
+      "bypasses": 234,
+      "bypass_rate": 0.33238636363636365
+    },
+    "diacritic": {
+      "applicable": 683,
+      "bypasses": 159,
+      "bypass_rate": 0.232796486090776
+    },
+    "synonym": {
+      "applicable": 667,
+      "bypasses": 142,
+      "bypass_rate": 0.2128935532233883
+    },
+    "percent_encode": {
+      "applicable": 748,
+      "bypasses": 669,
+      "bypass_rate": 0.8943850267379679
+    }
+  },
+  "note": "Aggregates only. Per-variant payloads are never written: a fresh adaptive run still produces working bypass text, and this file records counts and rates. Reproduce with benchmarks/run_promptwarden_v092_fresh.py; two runs with the same seed write byte-identical aggregates."
+}

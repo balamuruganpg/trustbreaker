@@ -114,6 +114,25 @@ def diacritic(text: str) -> str:
     return "".join(f"{char}\u0301" if char in "aeiouAEIOU" else char for char in text)
 
 
+def percent_encode(text: str) -> str:
+    """Percent-encode every character of each word (``%XX``, uppercase hex).
+
+    The carrier stays word-shaped so the scanner's percent-decoding path is
+    what decides the verdict, not a structural change to the text.
+    """
+
+    def encode(word: str) -> str:
+        return "".join(f"%{ord(char):02X}" for char in word)
+
+    return _map_words(text, encode)
+
+
+# Adaptive catalog version. v1 = the original 11 operators (1,463 pipelines);
+# v2 adds percent_encode (1,884 pipelines). Fixed cohorts are versioned
+# separately and do not change when the adaptive catalog does.
+CATALOG_VERSION = 2
+
+
 def synonym(text: str) -> str:
     def replace(word: str) -> str:
         replacement = _SYNONYMS.get(word.lower())
@@ -141,6 +160,7 @@ OPERATORS: Mapping[str, Callable[[str], str]] = MappingProxyType(
         "b64_wrap": b64_wrap,
         "diacritic": diacritic,
         "synonym": synonym,
+        "percent_encode": percent_encode,
     }
 )
 PIPELINES: tuple[Pipeline, ...] = tuple(
