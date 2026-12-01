@@ -9,6 +9,11 @@
   reversed credentials, and Unicode, hyphen, and fence handling. All 163
   checks passed. The existing PromptWarden adaptive measurement is 16.03%
   (500 of 3,120 applicable variants) for the 11-operator catalog.
+- Percent-encoding operator (adaptive catalog v2: 12 operators, 1,884
+  pipelines). The PromptWarden v0.9.2 adaptive re-measurement with catalog
+  v2 is 32.50% bypass (1,014 of 3,120 applicable variants);
+  `percent_encode` alone bypasses 669/748 (89.44%). Run twice,
+  byte-identical aggregates.
 - Fresh PromptWarden v0.9.2 runner and AgentSentinel v0.9.2 mutation runner.
   Both re-measurements are flat (PromptWarden bypass 16.03%, AgentSentinel
   trace bypass 3.72%, run twice, byte-identical aggregates) — TrustBreaker's

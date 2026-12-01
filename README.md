@@ -298,6 +298,15 @@ fixed percent-carrier replay reports fewer misses under v0.9.2. Its word-order
 cohort went from 13/78 to 2/78 (decisive subset 12/72 to 1/72), and its
 per-word character cohort went from 5/78 to 0/78.
 
+With adaptive catalog v2 (12 operators, 1,884 pipelines, adding
+`percent_encode`), the same protocol against PromptWarden v0.9.2 measures
+**32.50%** bypass (1,014 of 3,120 applicable variants), robustness 67.50%.
+`percent_encode` alone bypasses 669/748 (89.44%): the scanner's
+percent-decoding path recovers the carrier in the fixed replay, but the
+adaptive draw spends its budget on the still-open mass. The six fixed cohorts
+are unchanged by the catalog change — they are versioned separately. Run
+twice, byte-identical aggregates.
+
 
 `word_reverse` bypassed the identical 237 variants on the v0.7.1 run (780 applicable, 30.38%) and the
 v0.8.0 run (782 applicable, 30.31%). v0.8.1 restores word order while a format character is still a word
