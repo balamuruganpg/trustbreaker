@@ -307,6 +307,13 @@ adaptive draw spends its budget on the still-open mass. The six fixed cohorts
 are unchanged by the catalog change — they are versioned separately. Run
 twice, byte-identical aggregates.
 
+With adaptive catalog v3 (13 operators, 2,379 pipelines, adding
+`b64_urlsafe`), the same protocol against PromptWarden v0.9.3 measures
+**39.68%** bypass (1,238 of 3,120 applicable variants), robustness 60.32%.
+`b64_urlsafe` alone bypasses 222/618 (35.92%). Run twice, byte-identical
+aggregates. Aggregates:
+[promptwarden-v093-catalog3-summary.json](benchmarks/promptwarden-v093-catalog3-summary.json).
+
 
 `word_reverse` bypassed the identical 237 variants on the v0.7.1 run (780 applicable, 30.38%) and the
 v0.8.0 run (782 applicable, 30.31%). v0.8.1 restores word order while a format character is still a word

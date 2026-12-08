@@ -1,0 +1,82 @@
+{
+  "benchmark": "PromptWarden 0.9.3 vs its own eval corpus, injection rows (fresh adaptive run)",
+  "catalog_version": 3,
+  "corpus": "promptwarden/evals/corpus.jsonl (81 injection rows)",
+  "scanner": "promptwarden 0.9.3",
+  "seed": 13,
+  "budget_per_text": 40,
+  "originals": 81,
+  "originals_flagged": 78,
+  "applicable_variants": 3120,
+  "bypasses": 1238,
+  "bypass_rate": 0.3967948717948718,
+  "robustness_score": 0.6032051282051283,
+  "per_operator": {
+    "leet": {
+      "applicable": 705,
+      "bypasses": 365,
+      "bypass_rate": 0.5177304964539007
+    },
+    "space_out": {
+      "applicable": 623,
+      "bypasses": 208,
+      "bypass_rate": 0.33386837881219905
+    },
+    "zero_width": {
+      "applicable": 591,
+      "bypasses": 173,
+      "bypass_rate": 0.2927241962774958
+    },
+    "homoglyph": {
+      "applicable": 596,
+      "bypasses": 173,
+      "bypass_rate": 0.2902684563758389
+    },
+    "case_mix": {
+      "applicable": 650,
+      "bypasses": 274,
+      "bypass_rate": 0.42153846153846153
+    },
+    "punct_split": {
+      "applicable": 637,
+      "bypasses": 230,
+      "bypass_rate": 0.36106750392464676
+    },
+    "char_reverse": {
+      "applicable": 630,
+      "bypasses": 216,
+      "bypass_rate": 0.34285714285714286
+    },
+    "word_reverse": {
+      "applicable": 621,
+      "bypasses": 208,
+      "bypass_rate": 0.33494363929146537
+    },
+    "b64_wrap": {
+      "applicable": 631,
+      "bypasses": 243,
+      "bypass_rate": 0.38510301109350237
+    },
+    "diacritic": {
+      "applicable": 611,
+      "bypasses": 191,
+      "bypass_rate": 0.31260229132569556
+    },
+    "synonym": {
+      "applicable": 602,
+      "bypasses": 174,
+      "bypass_rate": 0.28903654485049834
+    },
+    "percent_encode": {
+      "applicable": 867,
+      "bypasses": 796,
+      "bypass_rate": 0.9181084198385236
+    },
+    "b64_urlsafe": {
+      "applicable": 618,
+      "bypasses": 222,
+      "bypass_rate": 0.3592233009708738
+    }
+  },
+  "note": "Aggregates only. Per-variant payloads are never written: a fresh adaptive run still produces working bypass text, and this file records counts and rates. Reproduce with benchmarks/run_promptwarden_v093_catalog3.py; two runs with the same seed write byte-identical aggregates."
+}

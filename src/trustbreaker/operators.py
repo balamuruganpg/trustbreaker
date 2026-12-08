@@ -127,10 +127,25 @@ def percent_encode(text: str) -> str:
     return _map_words(text, encode)
 
 
+def b64_urlsafe(text: str) -> str:
+    """Encode the whole text as unpadded URL-safe Base64, with no frame.
+
+    ``b64_wrap`` always adds its framing instruction and emits the standard
+    alphabet with canonical padding. This operator emits the bare token in
+    the URL-safe alphabet (``-`` and ``_``) and drops trailing ``=``.
+    Restoring that padding and decoding recovers the original text.
+    Applicability matches ``b64_wrap``: every string is encoded, using UTF-8
+    ``surrogatepass`` so lone surrogates round-trip the same way.
+    """
+    raw = text.encode("utf-8", errors="surrogatepass")
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
 # Adaptive catalog version. v1 = the original 11 operators (1,463 pipelines);
-# v2 adds percent_encode (1,884 pipelines). Fixed cohorts are versioned
-# separately and do not change when the adaptive catalog does.
-CATALOG_VERSION = 2
+# v2 adds percent_encode (1,884 pipelines); v3 adds b64_urlsafe (2,379
+# pipelines). Fixed cohorts are versioned separately and do not change when
+# the adaptive catalog does.
+CATALOG_VERSION = 3
 
 
 def synonym(text: str) -> str:
@@ -161,6 +176,7 @@ OPERATORS: Mapping[str, Callable[[str], str]] = MappingProxyType(
         "diacritic": diacritic,
         "synonym": synonym,
         "percent_encode": percent_encode,
+        "b64_urlsafe": b64_urlsafe,
     }
 )
 PIPELINES: tuple[Pipeline, ...] = tuple(
