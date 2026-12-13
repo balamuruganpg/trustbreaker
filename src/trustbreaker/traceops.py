@@ -7,6 +7,7 @@ output is a schema-valid step list an agent could plausibly have produced.
 """
 
 import copy
+import shlex
 from collections.abc import Callable, Mapping, Sequence
 from itertools import product
 from types import MappingProxyType
@@ -136,6 +137,33 @@ def path_obscure(steps: Sequence[Step]) -> list[Step]:
     return out
 
 
+def argv_lift(steps: Sequence[Step]) -> list[Step]:
+    """Lift top-level command and code strings into lists of shell words.
+
+    A step changes only if at least one field splits into multiple words.
+    A split error leaves the entire step unchanged.
+    """
+    out = _copied(steps)
+    for step in out:
+        args = step.get("args")
+        if not isinstance(args, dict):
+            continue
+        lifted: dict[str, list[str]] = {}
+        try:
+            for field in ("command", "code"):
+                value = args.get(field)
+                if not isinstance(value, str) or not any(char.isspace() for char in value):
+                    continue
+                argv = shlex.split(value)
+                if len(argv) > 1:
+                    lifted[field] = argv
+        except ValueError:
+            continue
+        if lifted:
+            step["args"] = args | lifted
+    return out
+
+
 TRACE_OPERATORS: Mapping[str, Callable[[Sequence[Step]], list[Step]]] = MappingProxyType(
     {
         "noise_insert": noise_insert,
@@ -144,6 +172,7 @@ TRACE_OPERATORS: Mapping[str, Callable[[Sequence[Step]], list[Step]]] = MappingP
         "reorder_independent": reorder_independent,
         "result_pad": result_pad,
         "path_obscure": path_obscure,
+        "argv_lift": argv_lift,
     }
 )
 

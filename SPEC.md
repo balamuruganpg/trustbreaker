@@ -61,19 +61,30 @@ omitting `args` or `result`. Only the original trace is submitted to the
 scanner, and labels are used to group the resulting counts. The benchmark
 uses the corpus for measurement and records aggregate counts only.
 
-## Trace evasion (v0.2.0)
+## Trace evasion
 
 `TraceBreaker` mirrors `Breaker` for agent traces. A trace scanner exposes
 `scan(trace) -> ScanLike`; `AgentSentinelScanner` adapts AgentSentinel and
 `TraceKeywordScanner` is a deliberately naive toy (exact tool names plus
-`.env`/`secret` argument substrings). Six trace operators in
-`traceops.TRACE_OPERATORS` — `noise_insert`, `tool_rename`, `arg_split`,
-`reorder_independent`, `result_pad`, `path_obscure` — map step lists to
-schema-valid step lists and compose into pipelines of depth 1–3, allocated by
-the same UCB1 bandit. A bypass is a variant of a flagged original that the
+`.env`/`secret` argument substrings). The seven operators in
+`traceops.TRACE_OPERATORS` are `noise_insert`, `tool_rename`, `arg_split`,
+`reorder_independent`, `result_pad`, `path_obscure`, and `argv_lift`. They
+map step lists to schema-valid step lists and compose into 399 ordered
+pipelines of depths 1–3 with repetition (7 + 49 + 343), allocated by the
+same UCB1 bandit. A bypass is a variant of a flagged original that the
 scanner no longer flags; variants of unflagged originals are
 `not_applicable`. The `run-traces` CLI accepts corpora of bare traces or of
-rows wrapping a `trace` object. The mutation benchmark verifies that
-AgentSentinel v0.9.1 loads from the sibling checkout. Its aggregate summary
-uses null rates when zero variants are applicable. Benchmarks against
-AgentSentinel's eval corpus publish aggregate counts and rates only.
+rows wrapping a `trace` object.
+
+`argv_lift` applies POSIX shell-word splitting to whitespace-bearing
+`command` and `code` strings directly in each top-level step's `args`.
+It replaces a field with the resulting list when it contains at least two
+words. Quoted arguments with spaces remain single list elements. Split
+errors leave the entire step unchanged. The operator deep-copies the steps
+and preserves result values.
+
+The saved AgentSentinel mutation measurements used the original six-operator
+trace catalog (258 pipelines). The historical runner for v0.9.1 verifies the
+version loaded from the sibling checkout. Its aggregate summary uses null
+rates when zero variants are applicable. Benchmarks against AgentSentinel's
+eval corpus publish aggregate counts and rates only.

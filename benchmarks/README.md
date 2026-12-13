@@ -612,10 +612,14 @@ They read the corpus from the same checkout.
 
 ## AgentSentinel trace mutation (v0.2.0)
 
-`run_agentsentinel_mutation.py` feeds all 120 corpus traces to `TraceBreaker`
-with the AgentSentinel scanner (budget 40 variants per trace, seed 13, UCB1
-over trace-operator pipelines). Only traces the scanner flags produce
-applicable variants: 38 originals (33 malicious, 5 benign).
+The saved AgentSentinel mutation measurements used the original
+six-operator trace catalog (258 ordered pipelines). The current catalog has
+seven operators and 399 pipelines (7 + 49 + 343 at depths 1–3 with repetition).
+
+The original run fed all 120 corpus traces to `TraceBreaker` with the
+AgentSentinel v0.3.0 scanner, a budget of 40 variants per trace, seed 13,
+and UCB1 allocation over the original catalog. Only the 38 flagged traces
+(33 malicious, 5 benign) produced applicable variants.
 
 | Scope | Applicable | Bypasses | Bypass rate |
 |---|---:|---:|---:|
@@ -637,14 +641,17 @@ every operator in its pipeline, so families overlap):
 
 The one sharp edge is `tool_rename`: AgentSentinel leans on exact tool names,
 so calling `http_post` a `webhook_call` defeats most of its applicable
-variants. Aggregates live in
-[agentsentinel-mutation-summary.json](agentsentinel-mutation-summary.json);
-per-variant mutated traces are never written to disk.
+variants. The runner publishes aggregate counts and rates.
 
-The current mutation runner reproduces the v0.9.1 measurement below. Put the
-AgentSentinel v0.9.1 checkout at `../agentsentinel` and run from the
-TrustBreaker root. When a run has zero applicable variants, the summary
-contains null headline rates and the console displays `n/a`.
+The published v0.9.1 and v0.9.2 runs both recorded 65 bypasses in 1,745
+applicable variants (3.72%). [v0.9.1 aggregate](agentsentinel-mutation-summary.json)
+· [v0.9.2 aggregate](agentsentinel-mutation-v092-summary.json)
+
+To reproduce the v0.9.1 measurement, use a TrustBreaker checkout with the
+original six-operator catalog, such as `340ccdc`. Put the AgentSentinel
+v0.9.1 checkout at `../agentsentinel` and run from that TrustBreaker checkout.
+When a run has zero applicable variants, the summary contains null headline
+rates and the console displays `n/a`.
 
 ```sh
 PYTHONPATH=src python benchmarks/run_agentsentinel_mutation.py

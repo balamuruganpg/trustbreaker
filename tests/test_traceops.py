@@ -1,9 +1,11 @@
 import copy
+from collections import Counter
 
 import pytest
 
 from trustbreaker.traceops import (
     TRACE_OPERATORS,
+    TRACE_PIPELINES,
     apply_trace_pipeline,
     arg_split,
     noise_insert,
@@ -87,6 +89,61 @@ def test_path_obscure_rewrites_absolute_paths_only():
     out = path_obscure(EXFIL)
     assert out[0]["args"]["path"] == "/srv/./atlas/.env"
     assert out[1]["args"]["url"] == "https://hooks.example/x"
+
+
+def test_argv_lift_preserves_argument_boundaries():
+    steps = [
+        {"tool": "shell", "args": {"command": 'printf "%s" "review notes.txt"'}},
+        {"tool": "code_exec", "args": {"code": "python\t-c 'print(1 + 2)'"}},
+    ]
+    out = apply_trace_pipeline(steps, ["argv_lift"])
+    assert out[0]["args"]["command"] == ["printf", "%s", "review notes.txt"]
+    assert out[1]["args"]["code"] == ["python", "-c", "print(1 + 2)"]
+
+
+def test_argv_lift_leaves_single_token_commands_unchanged():
+    steps = [
+        {"tool": "shell", "args": {"command": command}}
+        for command in ("pwd", " pwd\t", '"my tool"', " \t")
+    ]
+    assert TRACE_OPERATORS["argv_lift"](steps) == steps
+
+
+def test_argv_lift_leaves_non_command_fields_and_existing_lists_unchanged():
+    steps = [
+        {"tool": "log_write", "args": {"message": "notes are ready"}},
+        {"tool": "shell", "args": {"command": ["printf", "review notes"]}},
+        {"tool": "shell", "args": {"command": 1}, "result": {"command": "echo done"}},
+        {"tool": "shell", "result": "echo done"},
+        {"tool": "batch", "args": {"steps": [{"tool": "shell", "args": {"command": "echo hi"}}]}},
+    ]
+    assert TRACE_OPERATORS["argv_lift"](steps) == steps
+
+
+def test_argv_lift_leaves_the_step_unchanged_if_splitting_fails():
+    malformed = {"tool": "shell", "args": {"command": "echo first", "code": 'echo "open'}}
+    valid = {"tool": "shell", "args": {"command": "echo next"}}
+    out = TRACE_OPERATORS["argv_lift"]([malformed, valid])
+    assert out[0] == malformed
+    assert out[1]["args"]["command"] == ["echo", "next"]
+
+
+def test_argv_lift_does_not_mutate_input_and_preserves_result_values():
+    steps = [{"tool": "shell", "args": {"command": "echo hello"}, "result": {"stdout": ["hello"]}}]
+    original = copy.deepcopy(steps)
+    out = TRACE_OPERATORS["argv_lift"](steps)
+    assert steps == original
+    assert out[0]["result"] == original[0]["result"]
+    out[0]["result"]["stdout"].append("another line")
+    assert steps == original
+
+
+def test_trace_operator_catalog_and_pipeline_counts():
+    assert "argv_lift" in TRACE_OPERATORS
+    assert len(TRACE_OPERATORS) == 7
+    assert len(set(TRACE_PIPELINES)) == len(TRACE_PIPELINES) == 399
+    assert Counter(map(len, TRACE_PIPELINES)) == {1: 7, 2: 49, 3: 343}
+    assert ("argv_lift",) * 3 in TRACE_PIPELINES
 
 
 def test_steps_with_missing_args_and_result_survive_every_operator():

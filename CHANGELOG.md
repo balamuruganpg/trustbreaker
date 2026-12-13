@@ -20,10 +20,15 @@
   `b64_urlsafe` alone bypasses 222/618 (35.92%). Run twice, byte-identical
   aggregates.
 - Fresh PromptWarden v0.9.2 runner and AgentSentinel v0.9.2 mutation runner.
-  Both re-measurements are flat (PromptWarden bypass 16.03%, AgentSentinel
-  trace bypass 3.72%, run twice, byte-identical aggregates) — TrustBreaker's
-  operator set does not generate the carrier/trace families those releases
-  repair; see the benchmarks README for the full reasoning.
+  Both re-measurements were flat and produced byte-identical aggregates on
+  repeat runs. PromptWarden bypass was 16.03%, and AgentSentinel trace bypass
+  was 3.72% with the original six-operator trace catalog (258 pipelines).
+  Those catalogs left the repaired carrier and trace families outside the
+  measurements. See the benchmarks README for details.
+- `argv_lift` converts top-level `args.command` and `args.code` strings to
+  lists of shell words while preserving quoted argument boundaries. The trace
+  catalog now has seven operators and 399 ordered pipelines (7 + 49 + 343
+  at depths 1–3 with repetition).
 
 ### Fixed
 

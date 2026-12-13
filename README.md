@@ -48,6 +48,14 @@ preserves characters whose case mapping would expand them. `diacritic` adds
 a combining acute accent to ASCII vowels. The fixed mappings are in
 [operators.py](src/trustbreaker/operators.py).
 
+The seven trace operators are `noise_insert`, `tool_rename`, `arg_split`,
+`reorder_independent`, `result_pad`, `path_obscure`, and `argv_lift`.
+They compose into 399 ordered pipelines
+of depths 1–3 with repetition (7 + 49 + 343). `argv_lift` converts top-level
+`args.command` and `args.code` strings to lists of shell words, keeping
+quoted arguments with spaces together. Single-token commands and steps with
+split errors remain unchanged.
+
 ## CLI
 
 Install with `python -m pip install .`. The runtime uses Python's standard
@@ -87,11 +95,10 @@ and threshold. See the [cohort results and reproduction commands](benchmarks/REA
 
 ### AgentSentinel traces (v0.2.0)
 
-New in v0.2.0: the same treatment for **agent traces** (`trustbreaker run-traces`).
-Six trace operators — `noise_insert`, `tool_rename`, `arg_split`,
-`reorder_independent`, `result_pad`, `path_obscure` — mutate step lists while
-keeping them schema-valid. Against AgentSentinel 0.3.0 on its own eval corpus
-(120 traces, budget 40, seed 13):
+TrustBreaker v0.2.0 introduced trace measurements via `trustbreaker run-traces`.
+The AgentSentinel results in this section used the original six-operator
+trace catalog (258 pipelines). The first run used AgentSentinel 0.3.0 on its
+own eval corpus with 120 traces, a budget of 40 variants per trace, and seed 13.
 
 | AgentSentinel 0.3.0 | Originals flagged | Applicable variants | Bypasses | Bypass rate | Robustness |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -107,9 +114,8 @@ canonicalization) cut bypass to **2.94%**, and v0.5.0 (exfiltration
 detection closed, 44 flagged originals, 1,705 variants) holds it at
 **3.11%** (robustness 96.89%). The line since: v0.6.0 **3.04%**, v0.7.0
 **3.84%**, v0.8.0 **3.72%**, v0.9.0 **3.72%**, and v0.9.1 **3.72%** (45 flagged originals,
-1,745 variants, robustness 96.28%) — the round-5 and round-6 taint-laundering
-fixes target shapes the mutation operators do not generate, so the
-number is unchanged and says nothing against them.
+1,745 variants, robustness 96.28%). The round-5 and round-6 taint-laundering
+fixes targeted shapes outside the original trace catalog's coverage.
 
 ### PromptWarden corpus (v0.1.1)
 

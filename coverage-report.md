@@ -2,6 +2,8 @@
 
 Audit of TrustBreaker `c0fc06d6474f` against PromptWarden `46654375780c` and AgentSentinel `b80145dccd8e`, both v0.9.2. Reachability comes from the checked-in operators and scanner paths. A family is *reachable* when a pipeline can deliberately produce it from a suitable source. A pre-existing carrier, punctuation mark, or nested object can survive a pipeline without establishing that the pipeline generates that shape. The ranked proposals use fixed scanner regressions and publish aggregate counts by family.
 
+The trace findings and saved measurements below describe the original six-operator catalog with 258 pipelines. The subsequent addition of `argv_lift` brings the current catalog to seven operators and 399 pipelines. [Current trace catalog](src/trustbreaker/traceops.py)
+
 ## Findings
 
 ### 1. The two unchanged rates are specific to the sampled operator catalogs
