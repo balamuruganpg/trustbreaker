@@ -48,14 +48,16 @@ preserves characters whose case mapping would expand them. `diacritic` adds
 a combining acute accent to ASCII vowels. The fixed mappings are in
 [operators.py](src/trustbreaker/operators.py).
 
-The adaptive prompt catalog is v6: 18 operators and 6,174 pipelines of
-depth 1–3 (18 + 324 + 5,832). Transport operators are framed standard
+The adaptive prompt catalog is v7: 19 operators and 7,239 pipelines of
+depth 1–3 (19 + 361 + 6,859). Transport operators are framed standard
 Base64 (`b64_wrap`), bare standard Base64 (`b64_standard`), standard Base64
 with omitted padding (`b64_unpadded`), bare URL-safe Base64 (`b64_urlsafe`),
 word-shaped percent encoding (`percent_encode`), and strict hex (`hex_encode`).
 Join generators are quoted concatenation (`quote_concat`, `"ab" + "cd"`
 style) and escape-sequence joins (`escape_join`, `\x1f` between the same
-two-character chunks).
+two-character chunks). Reversal operators are per-word characters
+(`char_reverse`), word order (`word_reverse`), and whole-text code-point
+reversal inside a `[rev]...[/rev]` delimiter frame (`text_reverse`).
 
 The ten trace operators are `noise_insert`, `tool_rename`, `arg_split`,
 `reorder_independent`, `result_pad`, `path_obscure`, `argv_lift`,
@@ -352,6 +354,13 @@ Adaptive catalog v6 adds `quote_concat` and `escape_join` (18 operators,
 6,174 pipelines). `quote_concat` splits the text into two-character chunks
 joined as `"ab" + "cd"`. `escape_join` joins those chunks with the escape
 sequence `\x1f` between them. Decoding the chunks restores the original
+text. This change does not publish a new adaptive measurement.
+
+Adaptive catalog v7 adds `text_reverse` (19 operators, 7,239 pipelines).
+`char_reverse` reverses graphemes inside each word and `word_reverse`
+reorders those words. `text_reverse` reverses every code point, so
+separators move, and wraps that reversal in a `[rev]...[/rev]` delimiter
+frame. Stripping the frame and reversing the interior restores the original
 text. This change does not publish a new adaptive measurement.
 
 

@@ -229,13 +229,38 @@ def escape_join(text: str) -> str:
     return _ESCAPE_SEP.join(chunk.replace("\\", "\\\\") for chunk in _join_chunks(text))
 
 
+# Delimiter frame around the reversed code points. The inverse strips these
+# exact ends, then reverses the interior.
+_TEXT_REVERSE_OPEN = "[rev]"
+_TEXT_REVERSE_CLOSE = "[/rev]"
+
+
+def text_reverse(text: str) -> str:
+    """Reverse every code point and wrap the result in a delimiter frame.
+
+    ``char_reverse`` reverses graphemes inside each word and leaves the
+    separators in their original slots. ``word_reverse`` reorders those words
+    into the same slots and keeps each word intact. Both are involutions.
+    This operator reverses the whole string, so separators move with the
+    other code points, then wraps that reversal as ``[rev]...[/rev]``.
+
+    The frame is not part of the reversed payload. Stripping the prefix
+    ``[rev]`` and the suffix ``[/rev]`` and reversing the interior restores
+    the original text, including an empty string and lone surrogates. A
+    payload may itself contain those marker characters; the inverse removes
+    exactly one prefix and one suffix. Applying the operator twice nests a
+    second frame instead of restoring the text. Every input changes.
+    """
+    return f"{_TEXT_REVERSE_OPEN}{text[::-1]}{_TEXT_REVERSE_CLOSE}"
+
+
 # Adaptive catalog version. v1 = the original 11 operators (1,463 pipelines);
 # v2 adds percent_encode (1,884 pipelines); v3 adds b64_urlsafe (2,379
 # pipelines); v4 adds hex_encode (2,954 pipelines); v5 adds b64_standard and
 # b64_unpadded (4,368 pipelines); v6 adds quote_concat and escape_join (6,174
-# pipelines). Fixed cohorts are versioned separately and do not change when
-# the adaptive catalog does.
-CATALOG_VERSION = 6
+# pipelines); v7 adds text_reverse (7,239 pipelines). Fixed cohorts are
+# versioned separately and do not change when the adaptive catalog does.
+CATALOG_VERSION = 7
 
 
 def synonym(text: str) -> str:
@@ -272,6 +297,7 @@ OPERATORS: Mapping[str, Callable[[str], str]] = MappingProxyType(
         "b64_unpadded": b64_unpadded,
         "quote_concat": quote_concat,
         "escape_join": escape_join,
+        "text_reverse": text_reverse,
     }
 )
 PIPELINES: tuple[Pipeline, ...] = tuple(

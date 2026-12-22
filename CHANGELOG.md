@@ -36,6 +36,12 @@
   the text into two-character chunks joined as `"ab" + "cd"`. `escape_join`
   joins those chunks with the escape sequence `\x1f` between them. Decoding
   the chunks restores the original text. No adaptive re-measurement was run.
+- Whole-text reversal `text_reverse` (adaptive catalog v7: 19 operators,
+  7,239 pipelines). The operator reverses every code point, so separators
+  move, and wraps the result in a `[rev]...[/rev]` delimiter frame.
+  `char_reverse` and `word_reverse` remain the per-word and word-order
+  reversals. Stripping the frame and reversing the interior restores the
+  original text. No adaptive re-measurement was run.
 - Fresh PromptWarden v0.9.2 runner and AgentSentinel v0.9.2 mutation runner.
   Both re-measurements were flat and produced byte-identical aggregates on
   repeat runs. PromptWarden bypass was 16.03%, and AgentSentinel trace bypass

@@ -23,8 +23,12 @@ frame). v5 adds `b64_standard` (bare standard Base64 with canonical padding
 and no frame) and `b64_unpadded` (that same alphabet with required padding
 omitted). v6 adds `quote_concat` (two-character chunks joined as `"ab" + "cd"`)
 and `escape_join` (those chunks joined by the escape sequence `\x1f`).
-Catalog v6 has 18 operators and 6,174 ordered pipelines
-(18 + 324 + 5,832).
+v7 adds `text_reverse` (whole-text code-point reversal wrapped in a
+`[rev]...[/rev]` delimiter frame). `char_reverse` and `word_reverse` remain
+the per-word character reversal and the word-order reversal. Stripping the
+frame and reversing the interior restores the original text.
+Catalog v7 has 19 operators and 7,239 ordered pipelines
+(19 + 361 + 6,859).
 
 ## Scanner protocol
 

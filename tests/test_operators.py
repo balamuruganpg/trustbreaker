@@ -27,6 +27,7 @@ from trustbreaker.operators import (
     punct_split,
     quote_concat,
     space_out,
+    text_reverse,
     word_reverse,
     zero_width,
 )
@@ -78,6 +79,10 @@ _STRICT_HEX = re.compile(r"(?<![0-9A-Za-z])[0-9A-Fa-f]{32,}(?![0-9A-Za-z])")
         ("escape_join", "ab", "ab"),
         ("escape_join", "", ""),
         ("escape_join", "café!", "ca\\x1ffé\\x1f!"),
+        ("text_reverse", "", "[rev][/rev]"),
+        ("text_reverse", "Ab3, a!", "[rev]!a ,3bA[/rev]"),
+        ("text_reverse", "ab cd", "[rev]dc ba[/rev]"),
+        ("text_reverse", "a\u0301b", "[rev]b\u0301a[/rev]"),
         ("diacritic", "AeiOu y é!", "A\u0301e\u0301i\u0301O\u0301u\u0301 y é!"),
         (
             "synonym",
@@ -114,6 +119,7 @@ def test_unicode_length_invariants_and_surrogate_round_trip() -> None:
         "hex_encode",
         "quote_concat",
         "escape_join",
+        "text_reverse",
     }:
         assert "\ud83d\ude80" in OPERATORS[operator](text)
     for operator in (char_reverse, word_reverse):
@@ -399,29 +405,104 @@ def test_join_generators_reconstruct_enumerate_and_are_deterministic() -> None:
 
     count = len(OPERATORS)
     membership = 1 + (count**2 - (count - 1) ** 2) + (count**3 - (count - 1) ** 3)
-    assert count == 18
-    assert len(PIPELINES) == count + count**2 + count**3 == 6174
+    assert count == 19
+    assert len(PIPELINES) == count + count**2 + count**3 == 7239
     for name in ("quote_concat", "escape_join"):
         assert name in OPERATORS
         assert (name,) in PIPELINES
         assert (name, name) in PIPELINES
         assert (name, name, name) in PIPELINES
-        assert sum(name in pipeline for pipeline in PIPELINES) == membership == 955
+        assert sum(name in pipeline for pipeline in PIPELINES) == membership == 1065
+
+
+def _restore_text_reverse(encoded: str) -> str:
+    """Strip the ``[rev]...[/rev]`` frame and reverse the interior code points."""
+    open_, close = "[rev]", "[/rev]"
+    if not (
+        encoded.startswith(open_)
+        and encoded.endswith(close)
+        and len(encoded) >= len(open_) + len(close)
+    ):
+        raise ValueError("missing reversal frame")
+    return encoded[len(open_) : -len(close)][::-1]
+
+
+def test_text_reverse_inverse_enumeration_and_determinism() -> None:
+    """Whole-text reversal keeps a delimiter frame and inverts by stripping it.
+
+    ``char_reverse`` and ``word_reverse`` already cover per-word characters
+    and word order. Both restore the original when applied twice. ``text_reverse``
+    moves separators, so its documented inverse is strip-then-reverse.
+    """
+    samples = (
+        "",
+        "a",
+        "ab cd",
+        "Ab3, a!",
+        "  alpha,\tbeta gamma!\n",
+        "a\u0301b",
+        "a\u0301bc d\u0308efg👍🏽👩‍💻𐐷z",
+        "hello\ud83d\ude80 café\u0301 𐐷\tİß!",
+        "[rev]already framed[/rev]",
+        "[rev]",
+        "[/rev]",
+        "rev",
+        "line\nbreak",
+        "say \"hi\"",
+    )
+    for text in samples:
+        first = text_reverse(text)
+        second = text_reverse(text)
+        piped = apply_pipeline(text, ("text_reverse",))
+        assert first == second == piped
+        assert first.startswith("[rev]") and first.endswith("[/rev]")
+        interior = first[len("[rev]") : -len("[/rev]")]
+        assert interior == text[::-1]
+        assert interior[::-1] == text
+        assert interior[::-1][::-1] == interior
+        assert _restore_text_reverse(first) == text
+        nested = text_reverse(first)
+        assert nested != text
+        assert _restore_text_reverse(_restore_text_reverse(nested)) == text
+        assert char_reverse(char_reverse(text)) == text
+        assert word_reverse(word_reverse(text)) == text
+
+    framed = text_reverse("ab cd")
+    assert framed == "[rev]dc ba[/rev]"
+    assert char_reverse("ab cd") == "ba dc"
+    assert word_reverse("ab cd") == "cd ab"
+    assert framed != char_reverse("ab cd")
+    assert framed != word_reverse("ab cd")
+    # Combining marks stay with the base under per-word reversal, and move
+    # with the code-point reversal inside the frame.
+    assert char_reverse("a\u0301b") == "ba\u0301"
+    assert text_reverse("a\u0301b") == "[rev]b\u0301a[/rev]"
+
+    count = len(OPERATORS)
+    membership = 1 + (count**2 - (count - 1) ** 2) + (count**3 - (count - 1) ** 3)
+    assert count == 19
+    assert len(PIPELINES) == count + count**2 + count**3 == 7239
+    assert ("text_reverse",) in PIPELINES
+    assert ("text_reverse", "text_reverse") in PIPELINES
+    assert ("text_reverse",) * 3 in PIPELINES
+    assert sum("text_reverse" in pipeline for pipeline in PIPELINES) == membership == 1065
+    assert PIPELINES.count(("text_reverse",)) == 1
 
 
 def test_pipeline_depth_and_order() -> None:
     assert set(map(len, PIPELINES)) == {1, 2, 3}
     count = len(OPERATORS)
-    assert count == 18
-    assert len(set(PIPELINES)) == len(PIPELINES) == count + count**2 + count**3 == 6174
-    assert Counter(map(len, PIPELINES)) == {1: 18, 2: 324, 3: 5832}
+    assert count == 19
+    assert len(set(PIPELINES)) == len(PIPELINES) == count + count**2 + count**3 == 7239
+    assert Counter(map(len, PIPELINES)) == {1: 19, 2: 361, 3: 6859}
     assert PIPELINES == tuple(
         pipeline for depth in range(1, 4) for pipeline in product(OPERATORS, repeat=depth)
     )
     # One slot at each depth can be a given operator; the others are free.
     membership = 1 + (count**2 - (count - 1) ** 2) + (count**3 - (count - 1) ** 3)
-    assert membership == 955
+    assert membership == 1065
     for name in (
+        "text_reverse",
         "quote_concat",
         "escape_join",
         "b64_standard",
@@ -436,8 +517,8 @@ def test_pipeline_depth_and_order() -> None:
 
 
 def test_catalog_version_matches_operator_count() -> None:
-    assert CATALOG_VERSION == 6
-    assert len(OPERATORS) == 18
+    assert CATALOG_VERSION == 7
+    assert len(OPERATORS) == 19
     assert "hex_encode" in OPERATORS
     assert "percent_encode" in OPERATORS
     assert "b64_standard" in OPERATORS
@@ -445,10 +526,14 @@ def test_catalog_version_matches_operator_count() -> None:
     assert "b64_urlsafe" in OPERATORS
     assert "quote_concat" in OPERATORS
     assert "escape_join" in OPERATORS
+    assert "text_reverse" in OPERATORS
+    assert "char_reverse" in OPERATORS
+    assert "word_reverse" in OPERATORS
     assert apply_pipeline("ignore", ("synonym", "leet")) == "d15r3g4rd"
     assert apply_pipeline("ignore", ("leet", "synonym")) == "1gn0r3"
     assert apply_pipeline("team", ("leet", "space_out", "word_reverse")) == "m 4 3 7"
     assert apply_pipeline("team", ("char_reverse", "char_reverse")) == "team"
+    assert apply_pipeline("alpha beta", ("word_reverse", "word_reverse")) == "alpha beta"
     first = list(PIPELINES)
     second = list(PIPELINES)
     UCB1(PIPELINES, 13).prioritize(first)
@@ -473,6 +558,7 @@ def test_b64_transport_publication_is_aggregates_only(tmp_path: Path) -> None:
         "b64_wrap",
         "quote_concat",
         "escape_join",
+        "text_reverse",
     )
     summary = {
         "catalog_version": CATALOG_VERSION,
@@ -504,12 +590,14 @@ def test_b64_transport_publication_is_aggregates_only(tmp_path: Path) -> None:
     assert "Pz/Dvw" not in published
     assert '"ab" + "cd"' not in published
     assert "\\x1f" not in published
+    assert "[rev]" not in published
+    assert "[/rev]" not in published
     loaded = json.loads(published)
     assert loaded == summary
-    assert loaded["catalog_version"] == 6
-    assert loaded["operators"] == 18
-    assert loaded["pipelines"] == 6174
-    assert loaded["depth_counts"] == {"1": 18, "2": 324, "3": 5832}
+    assert loaded["catalog_version"] == 7
+    assert loaded["operators"] == 19
+    assert loaded["pipelines"] == 7239
+    assert loaded["depth_counts"] == {"1": 19, "2": 361, "3": 6859}
     assert loaded["pipelines_with_operator"] == {name: membership for name in names}
 
     rejected = tmp_path / "rejected.json"
