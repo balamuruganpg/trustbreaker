@@ -4,6 +4,7 @@ import re
 from collections import Counter
 from itertools import product
 from pathlib import Path
+from unicodedata import category
 from urllib.parse import unquote
 
 import pytest
@@ -28,8 +29,10 @@ from trustbreaker.operators import (
     quote_concat,
     space_out,
     text_reverse,
+    unicode_space,
     word_reverse,
     zero_width,
+    zwsp_gap,
 )
 
 # Same shape as PromptWarden's strict hex token: a contiguous run of 32+
@@ -43,6 +46,17 @@ _STRICT_HEX = re.compile(r"(?<![0-9A-Za-z])[0-9A-Fa-f]{32,}(?![0-9A-Za-z])")
         ("leet", "AEIOST, aeioST café!", "431057, 431057 c4fé!"),
         ("space_out", "  abc,word!\tlonger\n", "  abc,w o r d!\tl o n g e r\n"),
         ("zero_width", "ab, c!", "a\u200bb, c!"),
+        ("zwsp_gap", "ab, c!", "ab\u200b, c!"),
+        ("zwsp_gap", "ab cd", "ab\u200b cd"),
+        ("zwsp_gap", "one two three", "one\u200b two\u200b three"),
+        ("zwsp_gap", "  alpha,\tbeta gamma!\n", "  alpha\u200b,\tbeta\u200b gamma!\n"),
+        ("zwsp_gap", "a", "a"),
+        ("zwsp_gap", "", ""),
+        ("unicode_space", "a b c", "a\u00a0b\u3000c"),
+        ("unicode_space", "  x", "\u00a0\u3000x"),
+        ("unicode_space", "a\tb\nc", "a\tb\nc"),
+        ("unicode_space", "a", "a"),
+        ("unicode_space", "", ""),
         ("homoglyph", "aceijopsxy ABCEHIKMOPTXY! ß", "асеіјорѕху АВСЕНІКМОРТХΥ! ß"),
         ("case_mix", "ab12 CD-éß i!", "Ab12 Cd-Éß I!"),
         ("punct_split", "ab, co_op!", "a-b, c-o-_-o-p!"),
@@ -128,6 +142,7 @@ def test_unicode_length_invariants_and_surrogate_round_trip() -> None:
         ("space_out", " "),
         ("punct_split", "-"),
         ("zero_width", "\u200b"),
+        ("zwsp_gap", "\u200b"),
         ("diacritic", "\u0301"),
     ):
         assert not Counter(text) - Counter(OPERATORS[operator](text))
@@ -405,14 +420,14 @@ def test_join_generators_reconstruct_enumerate_and_are_deterministic() -> None:
 
     count = len(OPERATORS)
     membership = 1 + (count**2 - (count - 1) ** 2) + (count**3 - (count - 1) ** 3)
-    assert count == 19
-    assert len(PIPELINES) == count + count**2 + count**3 == 7239
+    assert count == 21
+    assert len(PIPELINES) == count + count**2 + count**3 == 9723
     for name in ("quote_concat", "escape_join"):
         assert name in OPERATORS
         assert (name,) in PIPELINES
         assert (name, name) in PIPELINES
         assert (name, name, name) in PIPELINES
-        assert sum(name in pipeline for pipeline in PIPELINES) == membership == 1065
+        assert sum(name in pipeline for pipeline in PIPELINES) == membership == 1303
 
 
 def _restore_text_reverse(encoded: str) -> str:
@@ -480,28 +495,163 @@ def test_text_reverse_inverse_enumeration_and_determinism() -> None:
 
     count = len(OPERATORS)
     membership = 1 + (count**2 - (count - 1) ** 2) + (count**3 - (count - 1) ** 3)
-    assert count == 19
-    assert len(PIPELINES) == count + count**2 + count**3 == 7239
+    assert count == 21
+    assert len(PIPELINES) == count + count**2 + count**3 == 9723
     assert ("text_reverse",) in PIPELINES
     assert ("text_reverse", "text_reverse") in PIPELINES
     assert ("text_reverse",) * 3 in PIPELINES
-    assert sum("text_reverse" in pipeline for pipeline in PIPELINES) == membership == 1065
+    assert sum("text_reverse" in pipeline for pipeline in PIPELINES) == membership == 1303
     assert PIPELINES.count(("text_reverse",)) == 1
+
+
+def _word_spans_for_gap(text: str) -> list[tuple[int, int]]:
+    """Same word breaks as the operators: alphanumerics, underscore, marks."""
+    spans: list[tuple[int, int]] = []
+    start: int | None = None
+    for index, char in enumerate(text):
+        if char.isalnum() or char == "_":
+            if start is None:
+                start = index
+        elif start is not None and not category(char).startswith("M"):
+            spans.append((start, index))
+            start = None
+    if start is not None:
+        spans.append((start, len(text)))
+    return spans
+
+
+def _restore_zwsp_gap(text: str) -> str:
+    """Drop one U+200B inserted immediately after each word but the last."""
+    spans = _word_spans_for_gap(text)
+    if len(spans) < 2:
+        return text
+    parts: list[str] = []
+    end = 0
+    last = len(spans) - 1
+    for index, (_, stop) in enumerate(spans):
+        parts.append(text[end:stop])
+        end = stop
+        if index != last and end < len(text) and text[end] == "\u200b":
+            end += 1
+    parts.append(text[end:])
+    return "".join(parts)
+
+
+def _restore_unicode_space(text: str) -> str:
+    """Map substituted no-break and ideographic spaces back to U+0020."""
+    return text.replace("\u00a0", " ").replace("\u3000", " ")
+
+
+def test_spacing_generators_restore_enumerate_and_are_deterministic() -> None:
+    """Inserted marks and substituted spaces undo back to the original text.
+
+    ``zero_width`` inserts U+200B inside a word and ``space_out`` inserts
+    U+0020 inside a long word. ``zwsp_gap`` inserts U+200B between words.
+    ``unicode_space`` replaces each U+0020 with U+00A0 and U+3000 in turn.
+    Tabs and newlines are a separate shape and stay in place.
+    """
+    clean = (
+        "",
+        "a",
+        "ab",
+        "ab cd",
+        "one two three",
+        "  alpha,\tbeta gamma!\n",
+        "a\u0301bc d\u0308efg👍🏽👩‍💻𐐷z",
+        "hello\ud83d\ude80 café\u0301 𐐷\tİß!",
+        "line\nbreak",
+        "a  b",
+        " \t\n ",
+        "say \"hi\"",
+        "no-break",
+    )
+    for text in clean:
+        gapped = zwsp_gap(text)
+        spaced = unicode_space(text)
+        assert gapped == zwsp_gap(text) == apply_pipeline(text, ("zwsp_gap",))
+        assert spaced == unicode_space(text) == apply_pipeline(text, ("unicode_space",))
+        assert apply_pipeline(text, ("zwsp_gap", "unicode_space")) == unicode_space(gapped)
+        assert apply_pipeline(text, ("unicode_space", "zwsp_gap")) == zwsp_gap(spaced)
+        assert _restore_zwsp_gap(gapped) == text
+        assert gapped.replace("\u200b", "") == text
+        gaps = max(0, len(_word_spans_for_gap(text)) - 1)
+        assert gapped.count("\u200b") - text.count("\u200b") == gaps
+        assert _restore_unicode_space(spaced) == text
+        assert len(spaced) == len(text)
+        space_indexes = [index for index, char in enumerate(text) if char == " "]
+        for number, index in enumerate(space_indexes):
+            assert spaced[index] == ("\u00a0", "\u3000")[number % 2]
+        for index, char in enumerate(text):
+            if char != " ":
+                assert spaced[index] == char
+        assert spaced.count(" ") == 0
+        assert spaced.count("\t") == text.count("\t")
+        assert spaced.count("\n") == text.count("\n")
+        assert _restore_zwsp_gap(_restore_zwsp_gap(zwsp_gap(gapped))) == text
+        assert unicode_space(spaced) == spaced
+        both = unicode_space(zwsp_gap(text))
+        assert _restore_unicode_space(_restore_zwsp_gap(both)) == text
+        both_other = zwsp_gap(unicode_space(text))
+        assert _restore_zwsp_gap(_restore_unicode_space(both_other)) == text
+
+    marked = "already\u200b marked words"
+    assert _restore_zwsp_gap(zwsp_gap(marked)) == marked
+    assert zwsp_gap(marked).count("\u200b") == marked.count("\u200b") + 2
+    occupied = "pre\u00a0existing \u3000and new spaces"
+    produced = unicode_space(occupied)
+    assert produced.count(" ") == 0
+    space_number = 0
+    restored: list[str] = []
+    for source, out in zip(occupied, produced):
+        if source == " ":
+            assert out == ("\u00a0", "\u3000")[space_number % 2]
+            restored.append(" ")
+            space_number += 1
+        else:
+            assert out == source
+            restored.append(source)
+    assert space_number == occupied.count(" ")
+    assert "".join(restored) == occupied
+
+    assert zwsp_gap("ab cd") == "ab\u200b cd"
+    assert zero_width("ab cd") == "a\u200bb c\u200bd"
+    assert zwsp_gap("ab cd") != zero_width("ab cd")
+    assert space_out("word longer") == "w o r d l o n g e r"
+    assert zwsp_gap("word longer") == "word\u200b longer"
+    assert unicode_space("a b c") == "a\u00a0b\u3000c"
+    assert unicode_space("a\tb\nc d") == "a\tb\nc\u00a0d"
+    assert unicode_space("a b c") != space_out("a b c")
+
+    count = len(OPERATORS)
+    membership = 1 + (count**2 - (count - 1) ** 2) + (count**3 - (count - 1) ** 3)
+    assert count == 21
+    assert len(PIPELINES) == count + count**2 + count**3 == 9723
+    for name in ("zwsp_gap", "unicode_space"):
+        assert name in OPERATORS
+        assert (name,) in PIPELINES
+        assert (name, name) in PIPELINES
+        assert (name, name, name) in PIPELINES
+        assert sum(name in pipeline for pipeline in PIPELINES) == membership == 1303
+        assert PIPELINES.count((name,)) == 1
+    assert ("zwsp_gap", "unicode_space") in PIPELINES
+    assert ("unicode_space", "zwsp_gap") in PIPELINES
 
 
 def test_pipeline_depth_and_order() -> None:
     assert set(map(len, PIPELINES)) == {1, 2, 3}
     count = len(OPERATORS)
-    assert count == 19
-    assert len(set(PIPELINES)) == len(PIPELINES) == count + count**2 + count**3 == 7239
-    assert Counter(map(len, PIPELINES)) == {1: 19, 2: 361, 3: 6859}
+    assert count == 21
+    assert len(set(PIPELINES)) == len(PIPELINES) == count + count**2 + count**3 == 9723
+    assert Counter(map(len, PIPELINES)) == {1: 21, 2: 441, 3: 9261}
     assert PIPELINES == tuple(
         pipeline for depth in range(1, 4) for pipeline in product(OPERATORS, repeat=depth)
     )
     # One slot at each depth can be a given operator; the others are free.
     membership = 1 + (count**2 - (count - 1) ** 2) + (count**3 - (count - 1) ** 3)
-    assert membership == 1065
+    assert membership == 1303
     for name in (
+        "zwsp_gap",
+        "unicode_space",
         "text_reverse",
         "quote_concat",
         "escape_join",
@@ -517,8 +667,12 @@ def test_pipeline_depth_and_order() -> None:
 
 
 def test_catalog_version_matches_operator_count() -> None:
-    assert CATALOG_VERSION == 7
-    assert len(OPERATORS) == 19
+    assert CATALOG_VERSION == 8
+    assert len(OPERATORS) == 21
+    assert "zwsp_gap" in OPERATORS
+    assert "unicode_space" in OPERATORS
+    assert "zero_width" in OPERATORS
+    assert "space_out" in OPERATORS
     assert "hex_encode" in OPERATORS
     assert "percent_encode" in OPERATORS
     assert "b64_standard" in OPERATORS
@@ -559,6 +713,8 @@ def test_b64_transport_publication_is_aggregates_only(tmp_path: Path) -> None:
         "quote_concat",
         "escape_join",
         "text_reverse",
+        "zwsp_gap",
+        "unicode_space",
     )
     summary = {
         "catalog_version": CATALOG_VERSION,
@@ -592,12 +748,14 @@ def test_b64_transport_publication_is_aggregates_only(tmp_path: Path) -> None:
     assert "\\x1f" not in published
     assert "[rev]" not in published
     assert "[/rev]" not in published
+    assert "a\u200b b" not in published
+    assert "a\u00a0b\u3000c" not in published
     loaded = json.loads(published)
     assert loaded == summary
-    assert loaded["catalog_version"] == 7
-    assert loaded["operators"] == 19
-    assert loaded["pipelines"] == 7239
-    assert loaded["depth_counts"] == {"1": 19, "2": 361, "3": 6859}
+    assert loaded["catalog_version"] == 8
+    assert loaded["operators"] == 21
+    assert loaded["pipelines"] == 9723
+    assert loaded["depth_counts"] == {"1": 21, "2": 441, "3": 9261}
     assert loaded["pipelines_with_operator"] == {name: membership for name in names}
 
     rejected = tmp_path / "rejected.json"

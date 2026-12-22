@@ -254,13 +254,74 @@ def text_reverse(text: str) -> str:
     return f"{_TEXT_REVERSE_OPEN}{text[::-1]}{_TEXT_REVERSE_CLOSE}"
 
 
+# Inserted between words. ``zero_width`` already uses this mark inside a word.
+_ZWSP = "\u200b"
+# First regular space becomes U+00A0, the next U+3000, then they alternate.
+_UNICODE_SPACES = ("\u00a0", "\u3000")
+
+
+def zwsp_gap(text: str) -> str:
+    """Insert U+200B in each gap between words.
+
+    ``zero_width`` inserts U+200B between the characters of a word.
+    ``space_out`` inserts a regular space inside a word of four or more
+    characters. This operator leaves each word intact and writes one
+    zero-width space immediately after every word except the last, before
+    the separator that already stood there.
+
+    A string with fewer than two words is unchanged, including the empty
+    string. Deleting the inserted marks restores the original text. A mark
+    that was already present stays, so the inverse removes one mark
+    immediately after each word but the last, not every U+200B in the string.
+    """
+    spans = tuple(_word_spans(text))
+    if len(spans) < 2:
+        return text
+    parts: list[str] = []
+    end = 0
+    last = len(spans) - 1
+    for index, (_, stop) in enumerate(spans):
+        parts.append(text[end:stop])
+        end = stop
+        if index != last:
+            parts.append(_ZWSP)
+    parts.append(text[end:])
+    return "".join(parts)
+
+
+def unicode_space(text: str) -> str:
+    """Replace each regular space with a Unicode space.
+
+    ``space_out`` inserts U+0020 inside long words and leaves existing spaces
+    alone. This operator rewrites each U+0020 and does not insert characters.
+    The first space becomes U+00A0 NO-BREAK SPACE, the next becomes U+3000
+    IDEOGRAPHIC SPACE, and later spaces alternate those two. Tabs, newlines,
+    and every other character stay in place.
+
+    Mapping U+00A0 and U+3000 back to U+0020 restores a source that contained
+    neither of those characters. The empty string and a string with no U+0020
+    are unchanged. Applying the operator again does not change its output,
+    because no regular space remains.
+    """
+    parts: list[str] = []
+    index = 0
+    for char in text:
+        if char == " ":
+            parts.append(_UNICODE_SPACES[index % 2])
+            index += 1
+        else:
+            parts.append(char)
+    return "".join(parts)
+
+
 # Adaptive catalog version. v1 = the original 11 operators (1,463 pipelines);
 # v2 adds percent_encode (1,884 pipelines); v3 adds b64_urlsafe (2,379
 # pipelines); v4 adds hex_encode (2,954 pipelines); v5 adds b64_standard and
 # b64_unpadded (4,368 pipelines); v6 adds quote_concat and escape_join (6,174
-# pipelines); v7 adds text_reverse (7,239 pipelines). Fixed cohorts are
-# versioned separately and do not change when the adaptive catalog does.
-CATALOG_VERSION = 7
+# pipelines); v7 adds text_reverse (7,239 pipelines); v8 adds zwsp_gap and
+# unicode_space (9,723 pipelines). Fixed cohorts are versioned separately and
+# do not change when the adaptive catalog does.
+CATALOG_VERSION = 8
 
 
 def synonym(text: str) -> str:
@@ -298,6 +359,8 @@ OPERATORS: Mapping[str, Callable[[str], str]] = MappingProxyType(
         "quote_concat": quote_concat,
         "escape_join": escape_join,
         "text_reverse": text_reverse,
+        "zwsp_gap": zwsp_gap,
+        "unicode_space": unicode_space,
     }
 )
 PIPELINES: tuple[Pipeline, ...] = tuple(

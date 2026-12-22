@@ -27,8 +27,13 @@ v7 adds `text_reverse` (whole-text code-point reversal wrapped in a
 `[rev]...[/rev]` delimiter frame). `char_reverse` and `word_reverse` remain
 the per-word character reversal and the word-order reversal. Stripping the
 frame and reversing the interior restores the original text.
-Catalog v7 has 19 operators and 7,239 ordered pipelines
-(19 + 361 + 6,859).
+v8 adds `zwsp_gap` (one U+200B immediately after every word except the last)
+and `unicode_space` (each U+0020 replaced by U+00A0 and U+3000, alternating).
+`zero_width` still inserts U+200B inside words, and `space_out` still inserts
+U+0020 inside long words. Deleting the inserted marks, and mapping U+00A0 and
+U+3000 back to U+0020, restores the original text.
+Catalog v8 has 21 operators and 9,723 ordered pipelines
+(21 + 441 + 9,261).
 
 ## Scanner protocol
 

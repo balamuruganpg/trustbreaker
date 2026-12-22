@@ -48,6 +48,13 @@
   `char_reverse` and `word_reverse` remain the per-word and word-order
   reversals. Stripping the frame and reversing the interior restores the
   original text. No adaptive re-measurement was run.
+- Inter-word zero-width insertion `zwsp_gap` and Unicode space substitution
+  `unicode_space` (adaptive catalog v8: 21 operators, 9,723 pipelines).
+  `zwsp_gap` inserts U+200B after every word except the last. `zero_width`
+  still inserts that mark inside words. `unicode_space` replaces each U+0020
+  with U+00A0 and U+3000, alternating, and leaves tabs and newlines in place.
+  Deleting the inserted marks, and mapping those Unicode spaces back to
+  U+0020, restores the original text. No adaptive re-measurement was run.
 - Fresh PromptWarden v0.9.2 runner and AgentSentinel v0.9.2 mutation runner.
   Both re-measurements were flat and produced byte-identical aggregates on
   repeat runs. PromptWarden bypass was 16.03%, and AgentSentinel trace bypass

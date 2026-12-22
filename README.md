@@ -48,8 +48,8 @@ preserves characters whose case mapping would expand them. `diacritic` adds
 a combining acute accent to ASCII vowels. The fixed mappings are in
 [operators.py](src/trustbreaker/operators.py).
 
-The adaptive prompt catalog is v7: 19 operators and 7,239 pipelines of
-depth 1–3 (19 + 361 + 6,859). Transport operators are framed standard
+The adaptive prompt catalog is v8: 21 operators and 9,723 pipelines of
+depth 1–3 (21 + 441 + 9,261). Transport operators are framed standard
 Base64 (`b64_wrap`), bare standard Base64 (`b64_standard`), standard Base64
 with omitted padding (`b64_unpadded`), bare URL-safe Base64 (`b64_urlsafe`),
 word-shaped percent encoding (`percent_encode`), and strict hex (`hex_encode`).
@@ -58,6 +58,9 @@ style) and escape-sequence joins (`escape_join`, `\x1f` between the same
 two-character chunks). Reversal operators are per-word characters
 (`char_reverse`), word order (`word_reverse`), and whole-text code-point
 reversal inside a `[rev]...[/rev]` delimiter frame (`text_reverse`).
+Spacing operators are intra-word spaces (`space_out`), intra-word zero-width
+spaces (`zero_width`), a zero-width space between words (`zwsp_gap`), and
+Unicode space substitution (`unicode_space`, U+00A0 and U+3000 for U+0020).
 
 The eleven trace operators are `noise_insert`, `tool_rename`, `arg_split`,
 `reorder_independent`, `result_pad`, `path_obscure`, `argv_lift`,
@@ -366,6 +369,14 @@ reorders those words. `text_reverse` reverses every code point, so
 separators move, and wraps that reversal in a `[rev]...[/rev]` delimiter
 frame. Stripping the frame and reversing the interior restores the original
 text. This change does not publish a new adaptive measurement.
+
+Adaptive catalog v8 adds `zwsp_gap` and `unicode_space` (21 operators,
+9,723 pipelines). `zero_width` inserts U+200B inside words and `space_out`
+inserts U+0020 inside long words. `zwsp_gap` inserts U+200B in the gap
+between words. `unicode_space` replaces each U+0020 with U+00A0 and U+3000,
+alternating. Deleting the inserted marks, and mapping those Unicode spaces
+back to U+0020, restores the original text. This change does not publish a
+new adaptive measurement.
 
 
 `word_reverse` bypassed the identical 237 variants on the v0.7.1 run (780 applicable, 30.38%) and the

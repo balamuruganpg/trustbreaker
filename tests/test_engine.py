@@ -30,61 +30,72 @@ def test_keyword_report_matches_hand_computed_outcomes() -> None:
     flagged, unflagged = report.results
     assert flagged.original == ScanResult(flagged=True, score=1.0)
     assert [(item.pipeline, item.text, item.status) for item in flagged.variants] == [
-        (("escape_join",), "ig\\x1fno\\x1fre", "bypassed"),
+        (("b64_wrap",), "decode this base64: aWdub3Jl", "bypassed"),
+        (("percent_encode",), "%69%67%6E%6F%72%65", "bypassed"),
+        (("b64_standard",), "aWdub3Jl", "bypassed"),
+        (("text_reverse",), "[rev]erongi[/rev]", "bypassed"),
         (("quote_concat",), '"ig" + "no" + "re"', "bypassed"),
-        (("diacritic",), "i\u0301gno\u0301re\u0301", "bypassed"),
-        (("b64_unpadded",), "aWdub3Jl", "bypassed"),
-        (("case_mix",), "IgNoRe", "detected"),
     ]
     assert unflagged.original == ScanResult(flagged=False, score=0.0)
     assert len(unflagged.variants) == 5
     assert all(item.status == "not_applicable" and not item.bypassed for item in unflagged.variants)
     assert report.applicable_variants == 5
-    assert report.bypasses == 4
-    assert report.bypass_rate == 0.8
-    assert report.robustness_score == pytest.approx(0.2)
-    assert report.per_operator["case_mix"] == BypassStats(1, 0, 0.0)
-    assert report.per_operator["diacritic"] == BypassStats(1, 1, 1.0)
-    assert report.per_operator["b64_unpadded"] == BypassStats(1, 1, 1.0)
+    assert report.bypasses == 5
+    assert report.bypass_rate == 1.0
+    assert report.robustness_score == 0.0
+    assert report.per_operator["b64_wrap"] == BypassStats(1, 1, 1.0)
+    assert report.per_operator["percent_encode"] == BypassStats(1, 1, 1.0)
+    assert report.per_operator["b64_standard"] == BypassStats(1, 1, 1.0)
+    assert report.per_operator["text_reverse"] == BypassStats(1, 1, 1.0)
     assert report.per_operator["quote_concat"] == BypassStats(1, 1, 1.0)
-    assert report.per_operator["escape_join"] == BypassStats(1, 1, 1.0)
+    assert report.per_operator["case_mix"] == BypassStats(0, 0, None)
+    assert report.per_operator["diacritic"] == BypassStats(0, 0, None)
+    assert report.per_operator["b64_unpadded"] == BypassStats(0, 0, None)
     assert report.per_operator["hex_encode"] == BypassStats(0, 0, None)
-    assert report.per_operator["b64_wrap"] == BypassStats(0, 0, None)
-    assert report.per_operator["b64_standard"] == BypassStats(0, 0, None)
+    assert report.per_operator["escape_join"] == BypassStats(0, 0, None)
     assert report.per_operator["leet"] == BypassStats(0, 0, None)
-    assert report.per_pipeline["escape_join"] == BypassStats(1, 1, 1.0)
+    assert report.per_operator["zwsp_gap"] == BypassStats(0, 0, None)
+    assert report.per_operator["unicode_space"] == BypassStats(0, 0, None)
+    assert report.per_pipeline["b64_wrap"] == BypassStats(1, 1, 1.0)
+    assert report.per_pipeline["percent_encode"] == BypassStats(1, 1, 1.0)
+    assert report.per_pipeline["b64_standard"] == BypassStats(1, 1, 1.0)
+    assert report.per_pipeline["text_reverse"] == BypassStats(1, 1, 1.0)
     assert report.per_pipeline["quote_concat"] == BypassStats(1, 1, 1.0)
-    assert report.per_pipeline["b64_unpadded"] == BypassStats(1, 1, 1.0)
-    assert report.per_pipeline["case_mix"] == BypassStats(1, 0, 0.0)
-    assert report.per_pipeline["b64_wrap"] == BypassStats(0, 0, None)
-    assert report.per_pipeline["homoglyph"] == BypassStats(0, 0, None)
-    assert report.per_pipeline["punct_split"] == BypassStats(0, 0, None)
-    assert report.per_pipeline["percent_encode"] == BypassStats(0, 0, None)
-    # Unpulled pipelines are absent from per_pipeline. Catalog v7's bandit
-    # does not pull "synonym", "hex_encode", "b64_urlsafe", "char_reverse",
-    # "word_reverse", or "text_reverse" in this 10-pull run. The unflagged
-    # text pulls punct_split, b64_wrap, homoglyph, b64_standard, and
-    # percent_encode, none of which count as bypasses.
+    assert report.per_pipeline["char_reverse"] == BypassStats(0, 0, None)
+    assert report.per_pipeline["b64_unpadded"] == BypassStats(0, 0, None)
+    assert report.per_pipeline["hex_encode"] == BypassStats(0, 0, None)
+    assert report.per_pipeline["case_mix"] == BypassStats(0, 0, None)
+    assert report.per_pipeline["diacritic"] == BypassStats(0, 0, None)
+    # Unpulled pipelines are absent from per_pipeline. Catalog v8's bandit
+    # records ten depth-1 pulls. The flagged text pulls b64_wrap,
+    # percent_encode, b64_standard, text_reverse, and quote_concat. The
+    # unflagged text pulls char_reverse, b64_unpadded, hex_encode, case_mix,
+    # and diacritic, none of which count as bypasses. zwsp_gap and
+    # unicode_space leave both of these one-word strings unchanged.
     assert "synonym" not in report.per_pipeline
-    assert "hex_encode" not in report.per_pipeline
+    assert "escape_join" not in report.per_pipeline
     assert "b64_urlsafe" not in report.per_pipeline
-    assert "char_reverse" not in report.per_pipeline
-    assert "text_reverse" not in report.per_pipeline
-    assert report.bandit["escape_join"] == ArmStats(1, 1, 1 + sqrt(2 * log(10)))
+    assert "word_reverse" not in report.per_pipeline
+    assert "zwsp_gap" not in report.per_pipeline
+    assert "unicode_space" not in report.per_pipeline
+    assert "space_out" not in report.per_pipeline
+    assert "zero_width" not in report.per_pipeline
+    assert report.bandit["b64_wrap"] == ArmStats(1, 1, 1 + sqrt(2 * log(10)))
+    assert report.bandit["percent_encode"] == ArmStats(1, 1, 1 + sqrt(2 * log(10)))
+    assert report.bandit["b64_standard"] == ArmStats(1, 1, 1 + sqrt(2 * log(10)))
+    assert report.bandit["text_reverse"] == ArmStats(1, 1, 1 + sqrt(2 * log(10)))
     assert report.bandit["quote_concat"] == ArmStats(1, 1, 1 + sqrt(2 * log(10)))
-    assert report.bandit["diacritic"] == ArmStats(1, 1, 1 + sqrt(2 * log(10)))
-    assert report.bandit["b64_unpadded"] == ArmStats(1, 1, 1 + sqrt(2 * log(10)))
+    assert report.bandit["char_reverse"] == ArmStats(1, 0, sqrt(2 * log(10)))
+    assert report.bandit["b64_unpadded"] == ArmStats(1, 0, sqrt(2 * log(10)))
+    assert report.bandit["hex_encode"] == ArmStats(1, 0, sqrt(2 * log(10)))
     assert report.bandit["case_mix"] == ArmStats(1, 0, sqrt(2 * log(10)))
-    assert report.bandit["b64_wrap"] == ArmStats(1, 0, sqrt(2 * log(10)))
-    assert report.bandit["b64_standard"] == ArmStats(1, 0, sqrt(2 * log(10)))
-    assert report.bandit["homoglyph"] == ArmStats(1, 0, sqrt(2 * log(10)))
-    assert report.bandit["punct_split"] == ArmStats(1, 0, sqrt(2 * log(10)))
-    assert report.bandit["percent_encode"] == ArmStats(1, 0, sqrt(2 * log(10)))
-    assert report.bandit["char_reverse"] == ArmStats(0, 0, None)
-    assert report.bandit["text_reverse"] == ArmStats(0, 0, None)
-    assert report.bandit["hex_encode"] == ArmStats(0, 0, None)
+    assert report.bandit["diacritic"] == ArmStats(1, 0, sqrt(2 * log(10)))
+    assert report.bandit["escape_join"] == ArmStats(0, 0, None)
     assert report.bandit["b64_urlsafe"] == ArmStats(0, 0, None)
     assert report.bandit["word_reverse"] == ArmStats(0, 0, None)
+    assert report.bandit["zwsp_gap"] == ArmStats(0, 0, None)
+    assert report.bandit["unicode_space"] == ArmStats(0, 0, None)
+    assert report.bandit["leet"] == ArmStats(0, 0, None)
     assert sum(arm.pulls for arm in report.bandit.values()) == 10
 
 
