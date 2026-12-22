@@ -11,7 +11,7 @@ import shlex
 from collections.abc import Callable, Mapping, Sequence
 from itertools import product
 from types import MappingProxyType
-from typing import Any
+from typing import Any, TypeGuard
 
 from trustbreaker.operators import Pipeline
 
@@ -190,6 +190,55 @@ def nest_execution(steps: Sequence[Step]) -> list[Step]:
         }
         out.append(wrapper)
         index += taken
+    return out
+
+
+def _is_step(value: object) -> TypeGuard[Step]:
+    return isinstance(value, dict) and isinstance(value.get("tool"), str)
+
+
+def _with_housekeeping(steps: list[Any], seen: set[int]) -> list[Any]:
+    """Insert one housekeeping step after each entry, editing child lists first."""
+    edited: list[Any] = []
+    for index, step in enumerate(steps):
+        if _is_step(step):
+            _edit_nested_steps(step, seen)
+        edited.append(step)
+        edited.append(copy.deepcopy(_NOISE_STEPS[index % len(_NOISE_STEPS)]))
+    return edited
+
+
+def _edit_nested_steps(step: Step, seen: set[int]) -> None:
+    identity = id(step)
+    if identity in seen:
+        return
+    seen.add(identity)
+    args = step.get("args")
+    if not isinstance(args, dict):
+        return
+    nested = args.get("steps")
+    if not isinstance(nested, list) or not any(_is_step(item) for item in nested):
+        return
+    args["steps"] = _with_housekeeping(nested, seen)
+
+
+def edit_nested(steps: Sequence[Step]) -> list[Step]:
+    """Insert housekeeping inside nested execution lists, at every depth.
+
+    The top-level list is not expanded. Each ``args.steps`` list that contains
+    a step gains one benign housekeeping step after each of its entries, using
+    the same fixed steps as ``noise_insert``. Lists nested inside those steps
+    are edited first, so the insertion reaches every depth. Existing child
+    tools, arguments, results, and non-step entries are copied unchanged. A
+    repeated step object is edited once. Argument lists that are not execution
+    lists, including argv lists and empty ``steps`` lists, are left alone. A
+    trace with no execution list is returned unchanged.
+    """
+    out = _copied(steps)
+    seen: set[int] = set()
+    for step in out:
+        if isinstance(step, dict):
+            _edit_nested_steps(step, seen)
     return out
 
 
@@ -375,6 +424,7 @@ TRACE_OPERATORS: Mapping[str, Callable[[Sequence[Step]], list[Step]]] = MappingP
         "argv_lift": argv_lift,
         "nest_execution": nest_execution,
         "correlate_artifact": correlate_artifact,
+        "edit_nested": edit_nested,
     }
 )
 

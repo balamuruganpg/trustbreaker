@@ -53,18 +53,21 @@ depth 1–3 (14 + 196 + 2,744). Transport operators are framed standard
 Base64 (`b64_wrap`), bare URL-safe Base64 (`b64_urlsafe`), word-shaped
 percent encoding (`percent_encode`), and strict hex (`hex_encode`).
 
-The nine trace operators are `noise_insert`, `tool_rename`, `arg_split`,
+The ten trace operators are `noise_insert`, `tool_rename`, `arg_split`,
 `reorder_independent`, `result_pad`, `path_obscure`, `argv_lift`,
-`nest_execution`, and `correlate_artifact`. They compose into 819 ordered
-pipelines of depths 1–3 with repetition (9 + 81 + 729). `argv_lift` converts
-top-level `args.command` and `args.code` strings to lists of shell words,
-keeping quoted arguments with spaces together. Single-token commands and
-steps with split errors remain unchanged. `nest_execution` wraps each step,
-or each adjacent pair, in a parent `args.steps` execution list and leaves the
-original steps unchanged inside it. `correlate_artifact` rewrites a write and
-each later exact use of that path to one fresh artifact name, or appends a
-`file_write` and a later `file_read` that share a fresh path. Written content
-and existing steps stay in place.
+`nest_execution`, `correlate_artifact`, and `edit_nested`. They compose into
+1,110 ordered pipelines of depths 1–3 with repetition (10 + 100 + 1000).
+`argv_lift` converts top-level `args.command` and `args.code` strings to
+lists of shell words, keeping quoted arguments with spaces together.
+Single-token commands and steps with split errors remain unchanged.
+`nest_execution` wraps each step, or each adjacent pair, in a parent
+`args.steps` execution list and leaves the original steps unchanged inside
+it. `correlate_artifact` rewrites a write and each later exact use of that
+path to one fresh artifact name, or appends a `file_write` and a later
+`file_read` that share a fresh path. Written content and existing steps stay
+in place. `edit_nested` inserts one benign housekeeping step after each entry
+inside nested `args.steps` lists, at every depth, and leaves the top-level
+list and existing child tools, arguments, and results unchanged.
 
 ## CLI
 

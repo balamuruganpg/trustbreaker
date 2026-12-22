@@ -4,6 +4,11 @@
 
 ### Added
 
+- `edit_nested` inserts one benign housekeeping step after each entry inside
+  nested `args.steps` lists, at every depth, and leaves the top-level list
+  and existing child tools, arguments, and results unchanged. The trace
+  catalog now has ten operators and 1,110 ordered pipelines (10 + 100 + 1000
+  at depths 1–3 with repetition). No adaptive re-measurement was run.
 - Six pinned v0.9.2 regression cohorts with aggregate results for percent
   carriers, AgentSentinel review 7, strict transports, Base64 repairs,
   reversed credentials, and Unicode, hyphen, and fence handling. All 163
