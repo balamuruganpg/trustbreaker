@@ -614,9 +614,9 @@ They read the corpus from the same checkout.
 
 The saved AgentSentinel mutation measurements used the original
 six-operator trace catalog (258 ordered pipelines). The current catalog,
-including `argv_lift`, `nest_execution`, `correlate_artifact`, and
-`edit_nested`, has ten operators and 1,110 pipelines (10 + 100 + 1000 at
-depths 1–3 with repetition).
+including `argv_lift`, `nest_execution`, `correlate_artifact`,
+`edit_nested`, and `duplicate_benign`, has eleven operators and 1,463
+pipelines (11 + 121 + 1331 at depths 1–3 with repetition).
 
 The original run fed all 120 corpus traces to `TraceBreaker` with the
 AgentSentinel v0.3.0 scanner, a budget of 40 variants per trace, seed 13,

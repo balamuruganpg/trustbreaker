@@ -59,10 +59,11 @@ two-character chunks). Reversal operators are per-word characters
 (`char_reverse`), word order (`word_reverse`), and whole-text code-point
 reversal inside a `[rev]...[/rev]` delimiter frame (`text_reverse`).
 
-The ten trace operators are `noise_insert`, `tool_rename`, `arg_split`,
+The eleven trace operators are `noise_insert`, `tool_rename`, `arg_split`,
 `reorder_independent`, `result_pad`, `path_obscure`, `argv_lift`,
-`nest_execution`, `correlate_artifact`, and `edit_nested`. They compose into
-1,110 ordered pipelines of depths 1–3 with repetition (10 + 100 + 1000).
+`nest_execution`, `correlate_artifact`, `edit_nested`, and `duplicate_benign`.
+They compose into 1,463 ordered pipelines of depths 1–3 with repetition
+(11 + 121 + 1331).
 `argv_lift` converts top-level `args.command` and `args.code` strings to
 lists of shell words, keeping quoted arguments with spaces together.
 Single-token commands and steps with split errors remain unchanged.
@@ -74,6 +75,9 @@ path to one fresh artifact name, or appends a `file_write` and a later
 in place. `edit_nested` inserts one benign housekeeping step after each entry
 inside nested `args.steps` lists, at every depth, and leaves the top-level
 list and existing child tools, arguments, and results unchanged.
+`duplicate_benign` appends a copy of each top-level step that equals one of
+those housekeeping steps, so the copy sits at a different index from its
+source. Nested lists and traces with no housekeeping step stay as they are.
 
 ## CLI
 

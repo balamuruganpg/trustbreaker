@@ -81,12 +81,12 @@ uses the corpus for measurement and records aggregate counts only.
 `TraceBreaker` mirrors `Breaker` for agent traces. A trace scanner exposes
 `scan(trace) -> ScanLike`; `AgentSentinelScanner` adapts AgentSentinel and
 `TraceKeywordScanner` is a deliberately naive toy (exact tool names plus
-`.env`/`secret` argument substrings). The ten operators in
+`.env`/`secret` argument substrings). The eleven operators in
 `traceops.TRACE_OPERATORS` are `noise_insert`, `tool_rename`, `arg_split`,
 `reorder_independent`, `result_pad`, `path_obscure`, `argv_lift`,
-`nest_execution`, `correlate_artifact`, and `edit_nested`. They map step lists
-to schema-valid step lists and compose into 1,110 ordered pipelines of depths
-1–3 with repetition (10 + 100 + 1000),
+`nest_execution`, `correlate_artifact`, `edit_nested`, and `duplicate_benign`.
+They map step lists to schema-valid step lists and compose into 1,463 ordered
+pipelines of depths 1–3 with repetition (11 + 121 + 1331),
 allocated by the same UCB1 bandit. A bypass is a variant of a flagged
 original that the scanner no longer flags; variants of unflagged originals
 are `not_applicable`. The `run-traces` CLI accepts corpora of bare traces or
@@ -125,6 +125,13 @@ Existing child tools, arguments, results, and non-step entries stay as they
 are. A repeated step object is edited once. Argv lists, empty `steps` lists,
 and other lists that contain no step are left alone. A trace with no
 execution list is returned unchanged.
+
+`duplicate_benign` appends a copy of each top-level benign housekeeping step.
+A step is benign when it equals one of the fixed steps `noise_insert` uses.
+Each copy is placed after the original steps, at a different index from its
+source. Source tools, arguments, and results stay in place. Nested execution
+lists are not rewritten. A trace with no housekeeping step is returned
+unchanged.
 
 The saved AgentSentinel mutation measurements used the original six-operator
 trace catalog (258 pipelines). The historical runner for v0.9.1 verifies the

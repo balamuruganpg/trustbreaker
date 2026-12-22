@@ -4,6 +4,12 @@
 
 ### Added
 
+- `duplicate_benign` appends a copy of each top-level step that equals one of
+  the fixed housekeeping steps `noise_insert` uses. Each copy sits at a
+  different index from its source. Nested execution lists and traces with no
+  housekeeping step stay unchanged. The trace catalog now has eleven
+  operators and 1,463 ordered pipelines (11 + 121 + 1331 at depths 1–3 with
+  repetition). No adaptive re-measurement was run.
 - `edit_nested` inserts one benign housekeeping step after each entry inside
   nested `args.steps` lists, at every depth, and leaves the top-level list
   and existing child tools, arguments, and results unchanged. The trace

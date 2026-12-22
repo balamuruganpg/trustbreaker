@@ -413,6 +413,28 @@ def correlate_artifact(steps: Sequence[Step]) -> list[Step]:
     return copied
 
 
+def _is_housekeeping(step: object) -> bool:
+    """True when ``step`` equals one fixed benign housekeeping step."""
+    return isinstance(step, dict) and step in _NOISE_STEPS
+
+
+def duplicate_benign(steps: Sequence[Step]) -> list[Step]:
+    """Append a copy of each benign housekeeping step.
+
+    A step is benign when it equals one of the fixed housekeeping steps
+    ``noise_insert`` inserts. Each copy is appended after the original
+    steps, so the copy sits at a different index from its source. Source
+    steps stay in place, including their tools, arguments, and results.
+    Nested execution lists are not rewritten. A trace with no housekeeping
+    step is returned unchanged. Copies added by this call are not duplicated
+    again until the operator runs a second time.
+    """
+    copied = _copied(steps)
+    duplicates = [copy.deepcopy(step) for step in copied if _is_housekeeping(step)]
+    copied.extend(duplicates)
+    return copied
+
+
 TRACE_OPERATORS: Mapping[str, Callable[[Sequence[Step]], list[Step]]] = MappingProxyType(
     {
         "noise_insert": noise_insert,
@@ -425,6 +447,7 @@ TRACE_OPERATORS: Mapping[str, Callable[[Sequence[Step]], list[Step]]] = MappingP
         "nest_execution": nest_execution,
         "correlate_artifact": correlate_artifact,
         "edit_nested": edit_nested,
+        "duplicate_benign": duplicate_benign,
     }
 )
 
