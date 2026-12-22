@@ -48,10 +48,11 @@ preserves characters whose case mapping would expand them. `diacritic` adds
 a combining acute accent to ASCII vowels. The fixed mappings are in
 [operators.py](src/trustbreaker/operators.py).
 
-The adaptive prompt catalog is v4: 14 operators and 2,954 pipelines of
-depth 1–3 (14 + 196 + 2,744). Transport operators are framed standard
-Base64 (`b64_wrap`), bare URL-safe Base64 (`b64_urlsafe`), word-shaped
-percent encoding (`percent_encode`), and strict hex (`hex_encode`).
+The adaptive prompt catalog is v5: 16 operators and 4,368 pipelines of
+depth 1–3 (16 + 256 + 4,096). Transport operators are framed standard
+Base64 (`b64_wrap`), bare standard Base64 (`b64_standard`), standard Base64
+with omitted padding (`b64_unpadded`), bare URL-safe Base64 (`b64_urlsafe`),
+word-shaped percent encoding (`percent_encode`), and strict hex (`hex_encode`).
 
 The ten trace operators are `noise_insert`, `tool_rename`, `arg_split`,
 `reorder_independent`, `result_pad`, `path_obscure`, `argv_lift`,
@@ -337,6 +338,12 @@ Adaptive catalog v4 adds `hex_encode` (14 operators, 2,954 pipelines).
 It emits the whole text as contiguous uppercase hex of its UTF-8 bytes,
 with no frame. `percent_encode` from catalog v2 remains the plain percent
 transport. This change does not publish a new adaptive measurement.
+
+Adaptive catalog v5 adds `b64_standard` and `b64_unpadded` (16 operators,
+4,368 pipelines). `b64_standard` emits the whole text as standard Base64
+with canonical padding and no frame. `b64_unpadded` keeps that alphabet and
+drops required `=`. `b64_urlsafe` from catalog v3 remains the URL-safe
+alphabet. This change does not publish a new adaptive measurement.
 
 
 `word_reverse` bypassed the identical 237 variants on the v0.7.1 run (780 applicable, 30.38%) and the

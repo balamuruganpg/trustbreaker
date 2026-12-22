@@ -19,8 +19,10 @@ The adaptive catalog is versioned separately from fixed cohorts. v2 adds
 `percent_encode` (uppercase `%XX` for each character of a word). v3 adds
 `b64_urlsafe` (bare unpadded URL-safe Base64 of the whole text). v4 adds
 `hex_encode` (contiguous uppercase hex of the whole text's UTF-8 bytes, no
-frame). Catalog v4 has 14 operators and 2,954 ordered pipelines
-(14 + 196 + 2,744).
+frame). v5 adds `b64_standard` (bare standard Base64 with canonical padding
+and no frame) and `b64_unpadded` (that same alphabet with required padding
+omitted). Catalog v5 has 16 operators and 4,368 ordered pipelines
+(16 + 256 + 4,096).
 
 ## Scanner protocol
 

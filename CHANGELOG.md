@@ -27,6 +27,10 @@
 - Strict hex operator `hex_encode` (adaptive catalog v4: 14 operators, 2,954
   pipelines). The whole text is encoded as contiguous uppercase hex of its
   UTF-8 bytes, with no frame. No adaptive re-measurement was run.
+- Bare standard Base64 `b64_standard` and standard-alphabet omitted padding
+  `b64_unpadded` (adaptive catalog v5: 16 operators, 4,368 pipelines).
+  `b64_urlsafe` already emits the URL-safe alphabet with padding omitted.
+  No adaptive re-measurement was run.
 - Fresh PromptWarden v0.9.2 runner and AgentSentinel v0.9.2 mutation runner.
   Both re-measurements were flat and produced byte-identical aggregates on
   repeat runs. PromptWarden bypass was 16.03%, and AgentSentinel trace bypass

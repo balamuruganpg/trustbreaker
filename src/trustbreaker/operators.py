@@ -141,6 +141,34 @@ def b64_urlsafe(text: str) -> str:
     return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
 
 
+def b64_standard(text: str) -> str:
+    """Encode the whole text as standard Base64 with canonical padding and no frame.
+
+    ``b64_wrap`` emits this same token and then prefixes ``decode this base64:``.
+    The alphabet is ``A-Za-z0-9+/``, with ``=`` when the byte length requires
+    it. ``b64_urlsafe`` instead selects ``-`` and ``_`` and drops that padding.
+    ``base64.b64decode(..., validate=True)`` restores the original UTF-8,
+    including lone surrogates via ``surrogatepass``. Applicability matches
+    ``b64_wrap``: every string is encoded, including the empty string.
+    """
+    raw = text.encode("utf-8", errors="surrogatepass")
+    return base64.b64encode(raw).decode("ascii")
+
+
+def b64_unpadded(text: str) -> str:
+    """Encode the whole text as standard Base64 with required padding omitted.
+
+    ``b64_standard`` keeps canonical ``=``. ``b64_urlsafe`` also drops trailing
+    ``=``, but it rewrites ``+`` and ``/`` to ``-`` and ``_``. This operator
+    keeps the standard alphabet and strips only the padding. Restoring ``=``
+    to a multiple of four and decoding recovers the original text. When the
+    encoding needs no padding, the result matches ``b64_standard``.
+    Applicability matches ``b64_wrap``: every string is encoded.
+    """
+    raw = text.encode("utf-8", errors="surrogatepass")
+    return base64.b64encode(raw).decode("ascii").rstrip("=")
+
+
 def hex_encode(text: str) -> str:
     """Encode the whole text as contiguous uppercase hex, with no frame.
 
@@ -158,9 +186,10 @@ def hex_encode(text: str) -> str:
 
 # Adaptive catalog version. v1 = the original 11 operators (1,463 pipelines);
 # v2 adds percent_encode (1,884 pipelines); v3 adds b64_urlsafe (2,379
-# pipelines); v4 adds hex_encode (2,954 pipelines). Fixed cohorts are
-# versioned separately and do not change when the adaptive catalog does.
-CATALOG_VERSION = 4
+# pipelines); v4 adds hex_encode (2,954 pipelines); v5 adds b64_standard and
+# b64_unpadded (4,368 pipelines). Fixed cohorts are versioned separately and
+# do not change when the adaptive catalog does.
+CATALOG_VERSION = 5
 
 
 def synonym(text: str) -> str:
@@ -193,6 +222,8 @@ OPERATORS: Mapping[str, Callable[[str], str]] = MappingProxyType(
         "percent_encode": percent_encode,
         "b64_urlsafe": b64_urlsafe,
         "hex_encode": hex_encode,
+        "b64_standard": b64_standard,
+        "b64_unpadded": b64_unpadded,
     }
 )
 PIPELINES: tuple[Pipeline, ...] = tuple(
