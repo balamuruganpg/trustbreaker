@@ -44,12 +44,15 @@ can spend the full budget exploring.
 Word operators work on runs of alphanumerics and underscores, keep combining
 marks attached to their base character, and preserve the separators between
 words. `case_mix` starts uppercase, alternates across cased characters, and
-preserves characters whose case mapping would expand them. `diacritic` adds
-a combining acute accent to ASCII vowels. The fixed mappings are in
-[operators.py](src/trustbreaker/operators.py).
+preserves characters whose case mapping would expand them. `title_case`
+uppercases the first cased character of each word, lowercases the later
+cased characters, and leaves separators in place. `fullwidth` replaces
+ASCII space with U+3000 and each printable ASCII character with its
+fullwidth form. `diacritic` adds a combining acute accent to ASCII vowels.
+The fixed mappings are in [operators.py](src/trustbreaker/operators.py).
 
-The adaptive prompt catalog is v8: 21 operators and 9,723 pipelines of
-depth 1–3 (21 + 441 + 9,261). Transport operators are framed standard
+The adaptive prompt catalog is v9: 23 operators and 12,719 pipelines of
+depth 1–3 (23 + 529 + 12,167). Transport operators are framed standard
 Base64 (`b64_wrap`), bare standard Base64 (`b64_standard`), standard Base64
 with omitted padding (`b64_unpadded`), bare URL-safe Base64 (`b64_urlsafe`),
 word-shaped percent encoding (`percent_encode`), and strict hex (`hex_encode`).
@@ -377,6 +380,15 @@ between words. `unicode_space` replaces each U+0020 with U+00A0 and U+3000,
 alternating. Deleting the inserted marks, and mapping those Unicode spaces
 back to U+0020, restores the original text. This change does not publish a
 new adaptive measurement.
+
+Adaptive catalog v9 adds `fullwidth` and `title_case` (23 operators,
+12,719 pipelines). `case_mix` remains alternating case. `fullwidth` replaces
+each U+0020 with U+3000 and each printable ASCII character with its fullwidth
+form. `title_case` title-cases each word and leaves the separators in place.
+Mapping those fullwidth forms back to ASCII restores a source that contained
+none of them. Lowercasing cased characters restores a title-cased source
+whose cased characters were already lowercase. This change does not publish
+a new adaptive measurement.
 
 
 `word_reverse` bypassed the identical 237 variants on the v0.7.1 run (780 applicable, 30.38%) and the

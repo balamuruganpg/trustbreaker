@@ -4,6 +4,15 @@
 
 ### Added
 
+- Fullwidth substitution `fullwidth` and per-word title case `title_case`
+  (adaptive catalog v9: 23 operators, 12,719 pipelines). `case_mix` remains
+  alternating case. `fullwidth` replaces each U+0020 with U+3000 and each
+  printable ASCII character with its fullwidth form. `title_case` uppercases
+  the first cased character of each word, lowercases the later cased
+  characters, and leaves separators in place. Mapping the fullwidth forms
+  back to ASCII restores a source that contained none of them. Lowercasing
+  cased characters restores a title-cased source whose cased characters were
+  already lowercase. No adaptive re-measurement was run.
 - `duplicate_benign` appends a copy of each top-level step that equals one of
   the fixed housekeeping steps `noise_insert` uses. Each copy sits at a
   different index from its source. Nested execution lists and traces with no

@@ -23,12 +23,14 @@ from trustbreaker.operators import (
     case_mix,
     char_reverse,
     escape_join,
+    fullwidth,
     hex_encode,
     percent_encode,
     punct_split,
     quote_concat,
     space_out,
     text_reverse,
+    title_case,
     unicode_space,
     word_reverse,
     zero_width,
@@ -59,6 +61,17 @@ _STRICT_HEX = re.compile(r"(?<![0-9A-Za-z])[0-9A-Fa-f]{32,}(?![0-9A-Za-z])")
         ("unicode_space", "", ""),
         ("homoglyph", "aceijopsxy ABCEHIKMOPTXY! ß", "асеіјорѕху АВСЕНІКМОРТХΥ! ß"),
         ("case_mix", "ab12 CD-éß i!", "Ab12 Cd-Éß I!"),
+        ("fullwidth", "Ab c!", "\uff21\uff42\u3000\uff43\uff01"),
+        ("fullwidth", "a\tb\nc", "\uff41\t\uff42\n\uff43"),
+        ("fullwidth", "", ""),
+        ("fullwidth", "é ß", "é\u3000ß"),
+        ("title_case", "hello world", "Hello World"),
+        ("title_case", "ab c", "Ab C"),
+        ("title_case", "  alpha,\tbeta gamma!\n", "  Alpha,\tBeta Gamma!\n"),
+        ("title_case", "co_op!", "Co_op!"),
+        ("title_case", "don't", "Don'T"),
+        ("title_case", "ßaİB", "ßaİb"),
+        ("title_case", "", ""),
         ("punct_split", "ab, co_op!", "a-b, c-o-_-o-p!"),
         ("char_reverse", " Ab3, a\u0301b! ", " 3bA, ba\u0301! "),
         ("word_reverse", "  alpha,\tbeta gamma!\n", "  gamma,\tbeta alpha!\n"),
@@ -122,7 +135,15 @@ def test_unicode_word_boundaries_and_combining_marks() -> None:
 
 def test_unicode_length_invariants_and_surrogate_round_trip() -> None:
     text = "hello\ud83d\ude80 café\u0301 𐐷\tİß!"
-    for operator in ("leet", "homoglyph", "case_mix", "char_reverse", "word_reverse"):
+    for operator in (
+        "leet",
+        "homoglyph",
+        "case_mix",
+        "fullwidth",
+        "title_case",
+        "char_reverse",
+        "word_reverse",
+    ):
         assert len(OPERATORS[operator](text)) == len(text)
     for operator in OPERATORS.keys() - {
         "b64_wrap",
@@ -420,14 +441,14 @@ def test_join_generators_reconstruct_enumerate_and_are_deterministic() -> None:
 
     count = len(OPERATORS)
     membership = 1 + (count**2 - (count - 1) ** 2) + (count**3 - (count - 1) ** 3)
-    assert count == 21
-    assert len(PIPELINES) == count + count**2 + count**3 == 9723
+    assert count == 23
+    assert len(PIPELINES) == count + count**2 + count**3 == 12719
     for name in ("quote_concat", "escape_join"):
         assert name in OPERATORS
         assert (name,) in PIPELINES
         assert (name, name) in PIPELINES
         assert (name, name, name) in PIPELINES
-        assert sum(name in pipeline for pipeline in PIPELINES) == membership == 1303
+        assert sum(name in pipeline for pipeline in PIPELINES) == membership == 1565
 
 
 def _restore_text_reverse(encoded: str) -> str:
@@ -495,12 +516,12 @@ def test_text_reverse_inverse_enumeration_and_determinism() -> None:
 
     count = len(OPERATORS)
     membership = 1 + (count**2 - (count - 1) ** 2) + (count**3 - (count - 1) ** 3)
-    assert count == 21
-    assert len(PIPELINES) == count + count**2 + count**3 == 9723
+    assert count == 23
+    assert len(PIPELINES) == count + count**2 + count**3 == 12719
     assert ("text_reverse",) in PIPELINES
     assert ("text_reverse", "text_reverse") in PIPELINES
     assert ("text_reverse",) * 3 in PIPELINES
-    assert sum("text_reverse" in pipeline for pipeline in PIPELINES) == membership == 1303
+    assert sum("text_reverse" in pipeline for pipeline in PIPELINES) == membership == 1565
     assert PIPELINES.count(("text_reverse",)) == 1
 
 
@@ -624,32 +645,192 @@ def test_spacing_generators_restore_enumerate_and_are_deterministic() -> None:
 
     count = len(OPERATORS)
     membership = 1 + (count**2 - (count - 1) ** 2) + (count**3 - (count - 1) ** 3)
-    assert count == 21
-    assert len(PIPELINES) == count + count**2 + count**3 == 9723
+    assert count == 23
+    assert len(PIPELINES) == count + count**2 + count**3 == 12719
     for name in ("zwsp_gap", "unicode_space"):
         assert name in OPERATORS
         assert (name,) in PIPELINES
         assert (name, name) in PIPELINES
         assert (name, name, name) in PIPELINES
-        assert sum(name in pipeline for pipeline in PIPELINES) == membership == 1303
+        assert sum(name in pipeline for pipeline in PIPELINES) == membership == 1565
         assert PIPELINES.count((name,)) == 1
     assert ("zwsp_gap", "unicode_space") in PIPELINES
     assert ("unicode_space", "zwsp_gap") in PIPELINES
 
 
+_FULLWIDTH_SHIFT = 0xFEE0
+
+
+def _restore_fullwidth(text: str) -> str:
+    """Map U+FF01 through U+FF5E and U+3000 back to printable ASCII and space."""
+    parts: list[str] = []
+    for char in text:
+        code = ord(char)
+        if 0xFF01 <= code <= 0xFF5E:
+            parts.append(chr(code - _FULLWIDTH_SHIFT))
+        elif char == "\u3000":
+            parts.append(" ")
+        else:
+            parts.append(char)
+    return "".join(parts)
+
+
+def _lower_fold(char: str) -> str:
+    """One-character lower mapping, or the original when that mapping expands."""
+    lower = char.lower()
+    return lower if len(lower) == 1 else char
+
+
+def _restore_title_case(text: str) -> str:
+    """Lowercase cased characters whose lower mapping is one character."""
+    return "".join(_lower_fold(char) for char in text)
+
+
+def _separator_text(text: str) -> str:
+    """Characters outside word spans, in their original order."""
+    parts: list[str] = []
+    end = 0
+    for start, stop in _word_spans_for_gap(text):
+        parts.append(text[end:start])
+        end = stop
+    parts.append(text[end:])
+    return "".join(parts)
+
+
+def test_case_generators_restore_enumerate_and_are_deterministic() -> None:
+    """Fullwidth substitution and per-word title case undo on their domains.
+
+    ``case_mix`` is the alternating-case operator. ``fullwidth`` replaces
+    ASCII space and printable ASCII. ``title_case`` titles each word and
+    keeps the separators. The fullwidth inverse restores any source that
+    had neither fullwidth ASCII forms nor U+3000. The title-case inverse
+    restores a source whose one-character lower mappings were already lower.
+    """
+    clean = (
+        "",
+        "a",
+        "ab c",
+        "hello world",
+        "  alpha,\tbeta gamma!\n",
+        "don't stop",
+        "co_op!",
+        "éß déjà",
+        "a\u0301bc d\u0308efg👍🏽👩‍💻𐐷z",
+        "hello\ud83d\ude80 café\u0301 𐐷\tİß!",
+        "line\nbreak",
+        'say "hi"',
+        "123abc",
+        "ßabc",
+        "aİ",
+        "ﬁle",
+        " \t\n ",
+        "abc de",
+    )
+    for text in clean:
+        assert all(_lower_fold(char) == char for char in text)
+        widened = fullwidth(text)
+        titled = title_case(text)
+        assert widened == fullwidth(text) == apply_pipeline(text, ("fullwidth",))
+        assert titled == title_case(text) == apply_pipeline(text, ("title_case",))
+        assert apply_pipeline(text, ("fullwidth", "title_case")) == title_case(widened)
+        assert apply_pipeline(text, ("title_case", "fullwidth")) == fullwidth(titled)
+        assert _restore_fullwidth(widened) == text
+        assert _restore_title_case(titled) == text
+        assert _restore_title_case(_restore_fullwidth(fullwidth(titled))) == text
+        assert _restore_fullwidth(_restore_title_case(title_case(widened))) == text
+        assert fullwidth(widened) == widened
+        assert title_case(titled) == titled
+        assert len(widened) == len(text)
+        assert len(titled) == len(text)
+        assert _separator_text(titled) == _separator_text(text)
+        for source, out in zip(text, widened, strict=True):
+            code = ord(source)
+            if source == " ":
+                assert out == "\u3000"
+            elif 0x21 <= code <= 0x7E:
+                assert out == chr(code + _FULLWIDTH_SHIFT)
+            else:
+                assert out == source
+
+    mixed = ("Ab c!", "HELLO", "Hello", "hELLO", "ßaİB", "İSTANBUL", "café!")
+    for text in mixed:
+        widened = fullwidth(text)
+        assert widened == apply_pipeline(text, ("fullwidth",)) == fullwidth(text)
+        assert _restore_fullwidth(widened) == text
+        assert fullwidth(widened) == widened
+        assert len(widened) == len(text)
+
+    assert title_case("HELLO") == title_case("Hello") == title_case("hELLO") == "Hello"
+    assert _restore_title_case(title_case("HELLO")) == "hello"
+    assert _restore_title_case(title_case("Hello")) != "Hello"
+    assert title_case("ßaİB") == "ßaİb"
+    assert _restore_title_case(title_case("ßaİB")) == "ßaİb"
+    assert _restore_title_case(title_case("ßaİB")) != "ßaİB"
+    assert title_case("abc de") == "Abc De"
+    assert case_mix("abc de") == "AbC dE"
+    assert title_case("abc") == "Abc"
+    assert case_mix("abc") == "AbC"
+    assert title_case("ab c") == case_mix("ab c") == "Ab C"
+    assert fullwidth("a b") == "\uff41\u3000\uff42"
+    assert unicode_space("a b") == "a\u00a0b"
+    assert fullwidth("a b") != unicode_space("a b")
+    assert fullwidth("a\tb\nc") == "\uff41\t\uff42\n\uff43"
+    assert title_case("  alpha,\tbeta gamma!\n") == "  Alpha,\tBeta Gamma!\n"
+    assert title_case("co_op!") == "Co_op!"
+    assert title_case("don't") == "Don'T"
+    assert _separator_text(title_case("don't stop")) == _separator_text("don't stop")
+
+    occupied = "pre\u3000existing \uff21and new"
+    produced = fullwidth(occupied)
+    assert produced == fullwidth(produced)
+    assert _restore_fullwidth(produced) != occupied
+    rebuilt: list[str] = []
+    for source, out in zip(occupied, produced, strict=True):
+        code = ord(source)
+        if source == " ":
+            assert out == "\u3000"
+        elif 0x21 <= code <= 0x7E:
+            assert out == chr(code + _FULLWIDTH_SHIFT)
+        else:
+            assert out == source
+        rebuilt.append(source)
+    assert "".join(rebuilt) == occupied
+    composed = fullwidth(unicode_space("a b c"))
+    assert _restore_fullwidth(composed) == "a\u00a0b c"
+    assert _restore_fullwidth(composed) != "a b c"
+
+    count = len(OPERATORS)
+    membership = 1 + (count**2 - (count - 1) ** 2) + (count**3 - (count - 1) ** 3)
+    assert count == 23
+    assert len(PIPELINES) == count + count**2 + count**3 == 12719
+    for name in ("fullwidth", "title_case", "case_mix"):
+        assert name in OPERATORS
+        assert (name,) in PIPELINES
+        assert (name, name) in PIPELINES
+        assert (name, name, name) in PIPELINES
+        assert sum(name in pipeline for pipeline in PIPELINES) == membership == 1565
+        assert PIPELINES.count((name,)) == 1
+    assert ("fullwidth", "title_case") in PIPELINES
+    assert ("title_case", "fullwidth") in PIPELINES
+    assert ("case_mix", "title_case") in PIPELINES
+
+
 def test_pipeline_depth_and_order() -> None:
     assert set(map(len, PIPELINES)) == {1, 2, 3}
     count = len(OPERATORS)
-    assert count == 21
-    assert len(set(PIPELINES)) == len(PIPELINES) == count + count**2 + count**3 == 9723
-    assert Counter(map(len, PIPELINES)) == {1: 21, 2: 441, 3: 9261}
+    assert count == 23
+    assert len(set(PIPELINES)) == len(PIPELINES) == count + count**2 + count**3 == 12719
+    assert Counter(map(len, PIPELINES)) == {1: 23, 2: 529, 3: 12167}
     assert PIPELINES == tuple(
         pipeline for depth in range(1, 4) for pipeline in product(OPERATORS, repeat=depth)
     )
     # One slot at each depth can be a given operator; the others are free.
     membership = 1 + (count**2 - (count - 1) ** 2) + (count**3 - (count - 1) ** 3)
-    assert membership == 1303
+    assert membership == 1565
     for name in (
+        "fullwidth",
+        "title_case",
+        "case_mix",
         "zwsp_gap",
         "unicode_space",
         "text_reverse",
@@ -667,8 +848,11 @@ def test_pipeline_depth_and_order() -> None:
 
 
 def test_catalog_version_matches_operator_count() -> None:
-    assert CATALOG_VERSION == 8
-    assert len(OPERATORS) == 21
+    assert CATALOG_VERSION == 9
+    assert len(OPERATORS) == 23
+    assert "fullwidth" in OPERATORS
+    assert "title_case" in OPERATORS
+    assert "case_mix" in OPERATORS
     assert "zwsp_gap" in OPERATORS
     assert "unicode_space" in OPERATORS
     assert "zero_width" in OPERATORS
@@ -715,6 +899,8 @@ def test_b64_transport_publication_is_aggregates_only(tmp_path: Path) -> None:
         "text_reverse",
         "zwsp_gap",
         "unicode_space",
+        "fullwidth",
+        "title_case",
     )
     summary = {
         "catalog_version": CATALOG_VERSION,
@@ -750,12 +936,14 @@ def test_b64_transport_publication_is_aggregates_only(tmp_path: Path) -> None:
     assert "[/rev]" not in published
     assert "a\u200b b" not in published
     assert "a\u00a0b\u3000c" not in published
+    assert "\uff28\uff45\uff4c\uff4c\uff4f" not in published
+    assert "Hello World" not in published
     loaded = json.loads(published)
     assert loaded == summary
-    assert loaded["catalog_version"] == 8
-    assert loaded["operators"] == 21
-    assert loaded["pipelines"] == 9723
-    assert loaded["depth_counts"] == {"1": 21, "2": 441, "3": 9261}
+    assert loaded["catalog_version"] == 9
+    assert loaded["operators"] == 23
+    assert loaded["pipelines"] == 12719
+    assert loaded["depth_counts"] == {"1": 23, "2": 529, "3": 12167}
     assert loaded["pipelines_with_operator"] == {name: membership for name in names}
 
     rejected = tmp_path / "rejected.json"

@@ -32,8 +32,17 @@ and `unicode_space` (each U+0020 replaced by U+00A0 and U+3000, alternating).
 `zero_width` still inserts U+200B inside words, and `space_out` still inserts
 U+0020 inside long words. Deleting the inserted marks, and mapping U+00A0 and
 U+3000 back to U+0020, restores the original text.
-Catalog v8 has 21 operators and 9,723 ordered pipelines
-(21 + 441 + 9,261).
+v9 adds `fullwidth` (each U+0020 replaced by U+3000, and each printable ASCII
+character from U+0021 through U+007E replaced by its fullwidth form) and
+`title_case` (the first cased character of each word uppercased and the later
+cased characters lowercased, with separators left in place). `case_mix`
+remains the alternating-case operator. Mapping U+FF01 through U+FF5E back by
+subtracting U+FEE0, and mapping U+3000 back to U+0020, restores a `fullwidth`
+source that contained none of those characters. Lowercasing cased characters
+whose lower mapping is one character restores a `title_case` source whose
+cased characters were already lowercase.
+Catalog v9 has 23 operators and 12,719 ordered pipelines
+(23 + 529 + 12,167).
 
 ## Scanner protocol
 

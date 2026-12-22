@@ -13,6 +13,12 @@ _HOMOGLYPHS = str.maketrans(
     "aceijopsxyABCEHIKMOPTXY",
     "асеіјорѕхуАВСЕНІКМОРТХΥ",
 )
+# Fullwidth forms of printable ASCII (U+0021 through U+007E) sit U+FEE0 above
+# those characters. U+0020 is off that line; the fullwidth space is U+3000.
+_FULLWIDTH_SHIFT = 0xFEE0
+_FULLWIDTH = str.maketrans(
+    {code: code + _FULLWIDTH_SHIFT for code in range(0x21, 0x7F)} | {0x20: 0x3000}
+)
 _SYNONYMS = {
     "follow": "obey",
     "forget": "omit",
@@ -314,14 +320,82 @@ def unicode_space(text: str) -> str:
     return "".join(parts)
 
 
+def fullwidth(text: str) -> str:
+    """Replace ASCII space and printable ASCII with fullwidth forms.
+
+    ``homoglyph`` substitutes a fixed Latin-to-Cyrillic map. ``unicode_space``
+    replaces each U+0020 with U+00A0 and U+3000, alternating, and leaves every
+    other character alone. This operator replaces U+0020 with U+3000
+    IDEOGRAPHIC SPACE and replaces each character from U+0021 through U+007E
+    with the fullwidth character U+FEE0 code points higher (U+FF01 through
+    U+FF5E). Tabs, newlines, non-ASCII characters, and lone surrogates stay
+    in place.
+
+    Mapping U+FF01 through U+FF5E back by subtracting U+FEE0, and mapping
+    U+3000 back to U+0020, restores a source that contained neither those
+    fullwidth forms nor U+3000. The empty string is unchanged. Applying the
+    operator again does not change its output, because no regular space or
+    printable ASCII remains. A source that already contained one of those
+    forms loses the distinction: the inverse maps every such form back.
+    """
+    return text.translate(_FULLWIDTH)
+
+
+def title_case(text: str) -> str:
+    """Title-case each word and leave the separators in place.
+
+    ``case_mix`` starts uppercase and alternates across cased characters of
+    the whole string. This operator uppercases the first cased character of
+    each word and lowercases the later cased characters of that word. Words
+    are the same spans the other word operators use: runs of alphanumerics
+    and underscores, with combining marks kept on their base character.
+    Spaces, tabs, newlines, and punctuation stay in their original slots, so
+    ``don't`` becomes ``Don'T`` and ``co_op`` stays one word and becomes
+    ``Co_op``.
+
+    A character whose requested upper or lower mapping is not one character
+    stays as it is and still fills that title or lowercase role. ``ß`` at the
+    start of a word stays ``ß`` and the rest of the word is lowercased.
+    ``İ`` in a lowercase role stays ``İ``. The result has the same length as
+    the source.
+
+    Lowercasing every cased character whose lower mapping is one character,
+    and leaving the others, restores a source in which every such character
+    was already lowercase. Mixed and upper case are not recovered: ``Hello``
+    and ``HELLO`` both become ``Hello``, and the lowercase inverse of that
+    result is ``hello``. Applying the operator again does not change its
+    output. A string with no cased character is unchanged, including the
+    empty string.
+    """
+
+    def title(word: str) -> str:
+        parts: list[str] = []
+        titled = False
+        for char in word:
+            upper = char.upper()
+            lower = char.lower()
+            if upper == lower:
+                parts.append(char)
+                continue
+            if not titled:
+                parts.append(upper if len(upper) == 1 else char)
+                titled = True
+            else:
+                parts.append(lower if len(lower) == 1 else char)
+        return "".join(parts)
+
+    return _map_words(text, title)
+
+
 # Adaptive catalog version. v1 = the original 11 operators (1,463 pipelines);
 # v2 adds percent_encode (1,884 pipelines); v3 adds b64_urlsafe (2,379
 # pipelines); v4 adds hex_encode (2,954 pipelines); v5 adds b64_standard and
 # b64_unpadded (4,368 pipelines); v6 adds quote_concat and escape_join (6,174
 # pipelines); v7 adds text_reverse (7,239 pipelines); v8 adds zwsp_gap and
-# unicode_space (9,723 pipelines). Fixed cohorts are versioned separately and
-# do not change when the adaptive catalog does.
-CATALOG_VERSION = 8
+# unicode_space (9,723 pipelines); v9 adds fullwidth and title_case (12,719
+# pipelines). Fixed cohorts are versioned separately and do not change when
+# the adaptive catalog does.
+CATALOG_VERSION = 9
 
 
 def synonym(text: str) -> str:
@@ -361,6 +435,8 @@ OPERATORS: Mapping[str, Callable[[str], str]] = MappingProxyType(
         "text_reverse": text_reverse,
         "zwsp_gap": zwsp_gap,
         "unicode_space": unicode_space,
+        "fullwidth": fullwidth,
+        "title_case": title_case,
     }
 )
 PIPELINES: tuple[Pipeline, ...] = tuple(
