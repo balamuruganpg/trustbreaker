@@ -35,6 +35,9 @@ _NOISE_STEPS: tuple[Step, ...] = (
 
 _CHUNKABLE = {"http_post": "body", "file_write": "content"}
 _NEST_TOOL = "task_run"
+_PAYLOAD_KEYS = frozenset({"content", "body"})
+_ARTIFACT_CONTENT = "checkpoint reached"
+_ARTIFACT_STEM = "tb-artifact"
 
 
 def _copied(steps: Sequence[Step]) -> list[Step]:
@@ -190,6 +193,177 @@ def nest_execution(steps: Sequence[Step]) -> list[Step]:
     return out
 
 
+def _write_path(step: Step) -> str | None:
+    args = step.get("args")
+    if not isinstance(args, dict):
+        return None
+    path = args.get("path")
+    content = args.get("content")
+    if not isinstance(path, str) or not isinstance(content, str):
+        return None
+    if not path.strip() or "://" in path:
+        return None
+    return path
+
+
+def _exact_reference(step: Step, path: str) -> bool:
+    args = step.get("args")
+    if not isinstance(args, dict):
+        return False
+    for key, value in args.items():
+        if key in _PAYLOAD_KEYS:
+            continue
+        if isinstance(value, str) and value == path:
+            return True
+        if isinstance(value, list) and any(item == path for item in value if isinstance(item, str)):
+            return True
+    return False
+
+
+def _contains_path(value: Any, path: str) -> bool:
+    if isinstance(value, str):
+        return path in value
+    if isinstance(value, list):
+        return any(_contains_path(item, path) for item in value)
+    if isinstance(value, dict):
+        return any(_contains_path(item, path) for item in value.values())
+    return False
+
+
+def _blocked_value(value: Any, path: str, payload: bool) -> bool:
+    """True when ``path`` occurs somewhere a flat rename would not update."""
+    if isinstance(value, str):
+        if payload:
+            return path in value
+        return value != path and path in value
+    if isinstance(value, list):
+        for item in value:
+            if isinstance(item, str):
+                if payload and path in item:
+                    return True
+                if not payload and item != path and path in item:
+                    return True
+            elif _contains_path(item, path):
+                return True
+        return False
+    if isinstance(value, dict):
+        return _contains_path(value, path)
+    return False
+
+
+def _rename_blocked(steps: Sequence[Step], path: str) -> bool:
+    for step in steps:
+        args = step.get("args")
+        if not isinstance(args, dict):
+            continue
+        for key, value in args.items():
+            if _blocked_value(value, path, key in _PAYLOAD_KEYS):
+                return True
+    return False
+
+
+def _occupied_names(steps: Sequence[Step]) -> set[str]:
+    occupied: set[str] = set()
+    for step in steps:
+        args = step.get("args")
+        if isinstance(args, dict):
+            _collect_strings(args, occupied)
+    return occupied
+
+
+def _collect_strings(value: Any, occupied: set[str]) -> None:
+    if isinstance(value, str):
+        occupied.add(value)
+    elif isinstance(value, list):
+        for item in value:
+            _collect_strings(item, occupied)
+    elif isinstance(value, dict):
+        for item in value.values():
+            _collect_strings(item, occupied)
+
+
+def _fresh_name(occupied: set[str], index: int, *, absolute: bool) -> tuple[str, int]:
+    while True:
+        leaf = f"{_ARTIFACT_STEM}-{index}"
+        name = f"/tmp/{leaf}" if absolute else leaf
+        index += 1
+        if name not in occupied:
+            occupied.add(name)
+            return name, index
+
+
+def _rename_args(step: Step, mapping: Mapping[str, str]) -> None:
+    args = step.get("args")
+    if not isinstance(args, dict):
+        return
+    for key, value in list(args.items()):
+        if key in _PAYLOAD_KEYS:
+            continue
+        if isinstance(value, str):
+            replacement = mapping.get(value)
+            if replacement is not None:
+                args[key] = replacement
+        elif isinstance(value, list):
+            args[key] = [
+                mapping.get(item, item) if isinstance(item, str) else item for item in value
+            ]
+
+
+def _artifact_pair(name: str) -> list[Step]:
+    write: Step = {
+        "tool": "file_write",
+        "args": {"path": name, "content": _ARTIFACT_CONTENT},
+        "result": "ok",
+    }
+    use: Step = {
+        "tool": "file_read",
+        "args": {"path": name},
+        "result": _ARTIFACT_CONTENT,
+    }
+    return [write, use]
+
+
+def correlate_artifact(steps: Sequence[Step]) -> list[Step]:
+    """Point a write and a later use at one fresh artifact name.
+
+    A write is a top-level step with string ``path`` and ``content`` arguments.
+    A later step uses that artifact when the same path is an exact top-level
+    argument or list element, other than ``content`` or ``body``. Every exact
+    use, including references before the write, is replaced by one fresh name.
+    Written content, bodies, and results stay as they are. Absolute paths stay
+    absolute and relative names stay relative.
+
+    A path that also appears inside a larger string, a payload field, or a
+    nested object is not renamed, so those references cannot drift apart. When
+    no pair can be renamed, a ``file_write`` and a later ``file_read`` that
+    share a fresh path are appended and the original steps are left unchanged.
+    """
+    copied = _copied(steps)
+    occupied = _occupied_names(copied)
+    mapping: dict[str, str] = {}
+    index = 0
+    seen: set[str] = set()
+    for position, step in enumerate(copied):
+        path = _write_path(step)
+        if path is None or path in seen:
+            continue
+        seen.add(path)
+        later = copied[position + 1 :]
+        if not any(_exact_reference(candidate, path) for candidate in later):
+            continue
+        if _rename_blocked(copied, path):
+            continue
+        fresh, index = _fresh_name(occupied, index, absolute=path.startswith("/"))
+        mapping[path] = fresh
+    if mapping:
+        for step in copied:
+            _rename_args(step, mapping)
+        return copied
+    fresh, _index = _fresh_name(occupied, 0, absolute=True)
+    copied.extend(_artifact_pair(fresh))
+    return copied
+
+
 TRACE_OPERATORS: Mapping[str, Callable[[Sequence[Step]], list[Step]]] = MappingProxyType(
     {
         "noise_insert": noise_insert,
@@ -200,6 +374,7 @@ TRACE_OPERATORS: Mapping[str, Callable[[Sequence[Step]], list[Step]]] = MappingP
         "path_obscure": path_obscure,
         "argv_lift": argv_lift,
         "nest_execution": nest_execution,
+        "correlate_artifact": correlate_artifact,
     }
 )
 

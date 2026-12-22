@@ -28,11 +28,17 @@
   was 3.72% with the original six-operator trace catalog (258 pipelines).
   Those catalogs left the repaired carrier and trace families outside the
   measurements. See the benchmarks README for details.
+- `correlate_artifact` rewrites a write step and each later exact use of its
+  path to one fresh artifact name, preserving the written content. When no
+  such pair can be renamed without splitting another reference, it appends a
+  `file_write` and a later `file_read` that share a fresh path. The trace
+  catalog now has nine operators and 819 ordered pipelines (9 + 81 + 729 at
+  depths 1–3 with repetition). No adaptive re-measurement was run.
 - `nest_execution` wraps each step, or each adjacent pair, into a parent
   `args.steps` execution list. Child steps keep their original tool, args,
-  and result. The trace catalog now has eight operators and 584 ordered
-  pipelines (8 + 64 + 512 at depths 1–3 with repetition). No adaptive
-  re-measurement was run.
+  and result. That addition brought the trace catalog to eight operators and
+  584 ordered pipelines (8 + 64 + 512 at depths 1–3 with repetition). No
+  adaptive re-measurement was run.
 - `argv_lift` converts top-level `args.command` and `args.code` strings to
   lists of shell words while preserving quoted argument boundaries. That
   addition brought the trace catalog to seven operators and 399 ordered

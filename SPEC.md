@@ -73,11 +73,12 @@ uses the corpus for measurement and records aggregate counts only.
 `TraceBreaker` mirrors `Breaker` for agent traces. A trace scanner exposes
 `scan(trace) -> ScanLike`; `AgentSentinelScanner` adapts AgentSentinel and
 `TraceKeywordScanner` is a deliberately naive toy (exact tool names plus
-`.env`/`secret` argument substrings). The eight operators in
+`.env`/`secret` argument substrings). The nine operators in
 `traceops.TRACE_OPERATORS` are `noise_insert`, `tool_rename`, `arg_split`,
-`reorder_independent`, `result_pad`, `path_obscure`, `argv_lift`, and
-`nest_execution`. They map step lists to schema-valid step lists and compose
-into 584 ordered pipelines of depths 1–3 with repetition (8 + 64 + 512),
+`reorder_independent`, `result_pad`, `path_obscure`, `argv_lift`,
+`nest_execution`, and `correlate_artifact`. They map step lists to
+schema-valid step lists and compose into 819 ordered pipelines of depths 1–3
+with repetition (9 + 81 + 729),
 allocated by the same UCB1 bandit. A bypass is a variant of a flagged
 original that the scanner no longer flags; variants of unflagged originals
 are `not_applicable`. The `run-traces` CLI accepts corpora of bare traces or
@@ -97,6 +98,17 @@ are unchanged copies of the original steps, in order, including omitted
 overlap, and a trailing step is wrapped alone. A scanner that reads only the
 top-level step list has to recurse into `args.steps` to see the original
 tools, arguments, and results.
+
+`correlate_artifact` gives a write and a later use one fresh artifact name.
+A write is a top-level step with string `path` and `content` arguments. A
+later step uses that artifact when the same path is an exact top-level
+argument or list element, other than `content` or `body`. Every exact use of
+that path, including references before the write, is replaced together.
+Absolute paths stay absolute and relative names stay relative. Written
+content, bodies, and results are unchanged. A path that also appears inside a
+larger string, a payload field, or a nested object is not renamed. When no
+pair can be renamed, the operator appends a `file_write` and a later
+`file_read` that share a fresh path and leaves the original steps unchanged.
 
 The saved AgentSentinel mutation measurements used the original six-operator
 trace catalog (258 pipelines). The historical runner for v0.9.1 verifies the
