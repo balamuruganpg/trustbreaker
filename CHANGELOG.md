@@ -28,10 +28,15 @@
   was 3.72% with the original six-operator trace catalog (258 pipelines).
   Those catalogs left the repaired carrier and trace families outside the
   measurements. See the benchmarks README for details.
+- `nest_execution` wraps each step, or each adjacent pair, into a parent
+  `args.steps` execution list. Child steps keep their original tool, args,
+  and result. The trace catalog now has eight operators and 584 ordered
+  pipelines (8 + 64 + 512 at depths 1–3 with repetition). No adaptive
+  re-measurement was run.
 - `argv_lift` converts top-level `args.command` and `args.code` strings to
-  lists of shell words while preserving quoted argument boundaries. The trace
-  catalog now has seven operators and 399 ordered pipelines (7 + 49 + 343
-  at depths 1–3 with repetition).
+  lists of shell words while preserving quoted argument boundaries. That
+  addition brought the trace catalog to seven operators and 399 ordered
+  pipelines (7 + 49 + 343 at depths 1–3 with repetition).
 
 ### Fixed
 

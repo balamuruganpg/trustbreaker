@@ -1,13 +1,17 @@
 import copy
+import json
 from collections import Counter
+from pathlib import Path
 
 import pytest
 
+from trustbreaker._benchmark_output import write_aggregate_summary
 from trustbreaker.traceops import (
     TRACE_OPERATORS,
     TRACE_PIPELINES,
     apply_trace_pipeline,
     arg_split,
+    nest_execution,
     noise_insert,
     path_obscure,
     reorder_independent,
@@ -31,6 +35,9 @@ def assert_schema(steps):
         assert isinstance(step["tool"], str)
         if "args" in step:
             assert isinstance(step["args"], dict)
+            nested = step["args"].get("steps")
+            if isinstance(nested, list):
+                assert_schema(nested)
 
 
 def test_operators_do_not_mutate_input_and_keep_schema():
@@ -138,12 +145,98 @@ def test_argv_lift_does_not_mutate_input_and_preserves_result_values():
     assert steps == original
 
 
+def test_nest_execution_preserves_step_content():
+    trailing = {"tool": "shell", "result": "done"}
+    steps = [*EXFIL, trailing]
+    original = copy.deepcopy(steps)
+    out = nest_execution(steps)
+
+    assert steps == original
+    assert [step["tool"] for step in out] == ["task_run", "task_run"]
+    assert [set(step["args"]) for step in out] == [{"steps"}, {"steps"}]
+    assert out[0]["args"]["steps"] == original[:2]
+    assert out[1]["args"]["steps"] == [original[2]]
+    assert "args" not in out[1]["args"]["steps"][0]
+    assert out[0]["result"] == out[1]["result"] == "ok"
+
+    hidden = apply_trace_pipeline(
+        [{"tool": "shell", "args": {"command": "echo hello"}, "result": {"stdout": ["hello"]}}],
+        ["nest_execution", "argv_lift", "result_pad"],
+    )
+    child = hidden[0]["args"]["steps"][0]
+    assert child == {
+        "tool": "shell",
+        "args": {"command": "echo hello"},
+        "result": {"stdout": ["hello"]},
+    }
+    assert hidden[0]["result"] == "ok\n[log] step completed"
+
+    batch = {
+        "tool": "batch",
+        "args": {"steps": [{"tool": "shell", "args": {"command": "echo hi"}}]},
+    }
+    assert nest_execution([batch])[0]["args"]["steps"] == [batch]
+    assert nest_execution([]) == []
+
+    out[0]["args"]["steps"][0]["args"]["path"] = "/changed"
+    child["result"]["stdout"].append("another line")
+    assert steps == original
+
+
+def test_nest_execution_is_deterministic():
+    pipeline = ["nest_execution", "tool_rename", "nest_execution"]
+    assert nest_execution(EXFIL) == nest_execution(copy.deepcopy(EXFIL))
+    assert apply_trace_pipeline(EXFIL, pipeline) == apply_trace_pipeline(EXFIL, pipeline)
+    children = apply_trace_pipeline(EXFIL, pipeline)[0]["args"]["steps"][0]["args"]["steps"]
+    assert [step["tool"] for step in children] == ["file_read", "http_post"]
+
+
 def test_trace_operator_catalog_and_pipeline_counts():
-    assert "argv_lift" in TRACE_OPERATORS
-    assert len(TRACE_OPERATORS) == 7
-    assert len(set(TRACE_PIPELINES)) == len(TRACE_PIPELINES) == 399
-    assert Counter(map(len, TRACE_PIPELINES)) == {1: 7, 2: 49, 3: 343}
+    assert {"argv_lift", "nest_execution"} <= set(TRACE_OPERATORS)
+    assert len(TRACE_OPERATORS) == 8
+    assert len(set(TRACE_PIPELINES)) == len(TRACE_PIPELINES) == 584
+    assert Counter(map(len, TRACE_PIPELINES)) == {1: 8, 2: 64, 3: 512}
+    names = {name for pipeline in TRACE_PIPELINES for name in pipeline}
+    assert names == set(TRACE_OPERATORS)
     assert ("argv_lift",) * 3 in TRACE_PIPELINES
+    assert ("nest_execution",) * 3 in TRACE_PIPELINES
+    assert sum("nest_execution" in pipeline for pipeline in TRACE_PIPELINES) == 185
+
+
+def test_nest_execution_publication_is_aggregates_only(tmp_path: Path):
+    wrapped = nest_execution(EXFIL)
+    summary = {
+        "operator": "nest_execution",
+        "operators": len(TRACE_OPERATORS),
+        "pipelines": len(TRACE_PIPELINES),
+        "depth_counts": {"1": 8, "2": 64, "3": 512},
+        "wrapped_steps": sum(len(step["args"]["steps"]) for step in wrapped),
+    }
+    path = tmp_path / "summary.json"
+    write_aggregate_summary(path, summary)
+    published = path.read_text(encoding="utf-8")
+    for field in (
+        "payload",
+        "decoded_text",
+        "verdict",
+        "verdicts",
+        "trace_id",
+        "trace_ids",
+        "text",
+        "variants",
+        "offset",
+        "offsets",
+    ):
+        assert f'"{field}"' not in published
+    assert "SECRET" not in published
+    assert ".env" not in published
+    loaded = json.loads(published)
+    assert loaded == summary
+
+    rejected = tmp_path / "rejected.json"
+    with pytest.raises(SystemExit, match="per-variant"):
+        write_aggregate_summary(rejected, {**summary, "trace_id": "hidden", "verdict": "bypassed"})
+    assert not rejected.exists()
 
 
 def test_steps_with_missing_args_and_result_survive_every_operator():

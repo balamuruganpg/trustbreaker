@@ -53,13 +53,15 @@ depth 1–3 (14 + 196 + 2,744). Transport operators are framed standard
 Base64 (`b64_wrap`), bare URL-safe Base64 (`b64_urlsafe`), word-shaped
 percent encoding (`percent_encode`), and strict hex (`hex_encode`).
 
-The seven trace operators are `noise_insert`, `tool_rename`, `arg_split`,
-`reorder_independent`, `result_pad`, `path_obscure`, and `argv_lift`.
-They compose into 399 ordered pipelines
-of depths 1–3 with repetition (7 + 49 + 343). `argv_lift` converts top-level
+The eight trace operators are `noise_insert`, `tool_rename`, `arg_split`,
+`reorder_independent`, `result_pad`, `path_obscure`, `argv_lift`, and
+`nest_execution`. They compose into 584 ordered pipelines
+of depths 1–3 with repetition (8 + 64 + 512). `argv_lift` converts top-level
 `args.command` and `args.code` strings to lists of shell words, keeping
 quoted arguments with spaces together. Single-token commands and steps with
-split errors remain unchanged.
+split errors remain unchanged. `nest_execution` wraps each step, or each
+adjacent pair, in a parent `args.steps` execution list and leaves the
+original steps unchanged inside it.
 
 ## CLI
 

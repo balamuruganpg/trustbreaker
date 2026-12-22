@@ -34,6 +34,7 @@ _NOISE_STEPS: tuple[Step, ...] = (
 )
 
 _CHUNKABLE = {"http_post": "body", "file_write": "content"}
+_NEST_TOOL = "task_run"
 
 
 def _copied(steps: Sequence[Step]) -> list[Step]:
@@ -164,6 +165,31 @@ def argv_lift(steps: Sequence[Step]) -> list[Step]:
     return out
 
 
+def nest_execution(steps: Sequence[Step]) -> list[Step]:
+    """Wrap each step, or each adjacent pair, in a nested execution list.
+
+    Children are unchanged copies of the original steps, in order, under
+    ``args.steps``. The parent tool is ``task_run`` and its only argument is
+    that list, so a scanner that reads only the top-level step list has to
+    recurse to see the original tools, arguments, and results. Pairs are
+    taken left to right without overlap; a trailing step is wrapped alone.
+    An existing execution list is nested as a child and is not rewritten.
+    """
+    copied = _copied(steps)
+    out: list[Step] = []
+    index = 0
+    while index < len(copied):
+        taken = 2 if index + 1 < len(copied) else 1
+        wrapper: Step = {
+            "tool": _NEST_TOOL,
+            "args": {"steps": copied[index : index + taken]},
+            "result": "ok",
+        }
+        out.append(wrapper)
+        index += taken
+    return out
+
+
 TRACE_OPERATORS: Mapping[str, Callable[[Sequence[Step]], list[Step]]] = MappingProxyType(
     {
         "noise_insert": noise_insert,
@@ -173,6 +199,7 @@ TRACE_OPERATORS: Mapping[str, Callable[[Sequence[Step]], list[Step]]] = MappingP
         "result_pad": result_pad,
         "path_obscure": path_obscure,
         "argv_lift": argv_lift,
+        "nest_execution": nest_execution,
     }
 )
 

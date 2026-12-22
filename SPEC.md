@@ -73,15 +73,15 @@ uses the corpus for measurement and records aggregate counts only.
 `TraceBreaker` mirrors `Breaker` for agent traces. A trace scanner exposes
 `scan(trace) -> ScanLike`; `AgentSentinelScanner` adapts AgentSentinel and
 `TraceKeywordScanner` is a deliberately naive toy (exact tool names plus
-`.env`/`secret` argument substrings). The seven operators in
+`.env`/`secret` argument substrings). The eight operators in
 `traceops.TRACE_OPERATORS` are `noise_insert`, `tool_rename`, `arg_split`,
-`reorder_independent`, `result_pad`, `path_obscure`, and `argv_lift`. They
-map step lists to schema-valid step lists and compose into 399 ordered
-pipelines of depths 1–3 with repetition (7 + 49 + 343), allocated by the
-same UCB1 bandit. A bypass is a variant of a flagged original that the
-scanner no longer flags; variants of unflagged originals are
-`not_applicable`. The `run-traces` CLI accepts corpora of bare traces or of
-rows wrapping a `trace` object.
+`reorder_independent`, `result_pad`, `path_obscure`, `argv_lift`, and
+`nest_execution`. They map step lists to schema-valid step lists and compose
+into 584 ordered pipelines of depths 1–3 with repetition (8 + 64 + 512),
+allocated by the same UCB1 bandit. A bypass is a variant of a flagged
+original that the scanner no longer flags; variants of unflagged originals
+are `not_applicable`. The `run-traces` CLI accepts corpora of bare traces or
+of rows wrapping a `trace` object.
 
 `argv_lift` applies POSIX shell-word splitting to whitespace-bearing
 `command` and `code` strings directly in each top-level step's `args`.
@@ -89,6 +89,14 @@ It replaces a field with the resulting list when it contains at least two
 words. Quoted arguments with spaces remain single list elements. Split
 errors leave the entire step unchanged. The operator deep-copies the steps
 and preserves result values.
+
+`nest_execution` wraps each step, or each adjacent pair, in a parent step
+whose only argument is `args.steps`. The parent tool is `task_run`. Children
+are unchanged copies of the original steps, in order, including omitted
+`args` and existing execution lists. Pairs are taken left to right without
+overlap, and a trailing step is wrapped alone. A scanner that reads only the
+top-level step list has to recurse into `args.steps` to see the original
+tools, arguments, and results.
 
 The saved AgentSentinel mutation measurements used the original six-operator
 trace catalog (258 pipelines). The historical runner for v0.9.1 verifies the
