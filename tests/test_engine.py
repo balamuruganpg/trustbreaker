@@ -32,7 +32,7 @@ def test_keyword_report_matches_hand_computed_outcomes() -> None:
     assert [(item.pipeline, item.text, item.status) for item in flagged.variants] == [
         (("b64_wrap",), "decode this base64: aWdub3Jl", "bypassed"),
         (("b64_urlsafe",), "aWdub3Jl", "bypassed"),
-        (("char_reverse",), "erongi", "bypassed"),
+        (("hex_encode",), "69676E6F7265", "bypassed"),
         (("case_mix",), "IgNoRe", "detected"),
         (("zero_width",), "i\u200bg\u200bn\u200bo\u200br\u200be", "bypassed"),
     ]
@@ -45,14 +45,18 @@ def test_keyword_report_matches_hand_computed_outcomes() -> None:
     assert report.robustness_score == pytest.approx(0.2)
     assert report.per_operator["case_mix"] == BypassStats(1, 0, 0.0)
     assert report.per_operator["b64_urlsafe"] == BypassStats(1, 1, 1.0)
+    assert report.per_operator["hex_encode"] == BypassStats(1, 1, 1.0)
     assert report.per_operator["leet"] == BypassStats(0, 0, None)
     assert report.per_pipeline["b64_urlsafe"] == BypassStats(1, 1, 1.0)
+    assert report.per_pipeline["hex_encode"] == BypassStats(1, 1, 1.0)
     assert report.per_pipeline["case_mix"] == BypassStats(1, 0, 0.0)
-    # Unpulled pipelines are absent from per_pipeline (catalog v3's bandit
-    # never pulls "synonym" in this 10-pull run).
+    # Unpulled pipelines are absent from per_pipeline (catalog v4's bandit
+    # never pulls "synonym" in this 10-pull run). char_reverse is pulled on
+    # the unflagged text, so it is not a bypass.
     assert "synonym" not in report.per_pipeline
     assert report.bandit["b64_urlsafe"] == ArmStats(1, 1, 1 + sqrt(2 * log(10)))
-    assert report.bandit["char_reverse"] == ArmStats(1, 1, 1 + sqrt(2 * log(10)))
+    assert report.bandit["hex_encode"] == ArmStats(1, 1, 1 + sqrt(2 * log(10)))
+    assert report.bandit["char_reverse"] == ArmStats(1, 0, sqrt(2 * log(10)))
     assert report.bandit["word_reverse"] == ArmStats(0, 0, None)
     assert sum(arm.pulls for arm in report.bandit.values()) == 10
 

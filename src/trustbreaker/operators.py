@@ -141,11 +141,26 @@ def b64_urlsafe(text: str) -> str:
     return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
 
 
+def hex_encode(text: str) -> str:
+    """Encode the whole text as contiguous uppercase hex, with no frame.
+
+    ``percent_encode`` percent-encodes each word and leaves separators in
+    place. This operator emits the UTF-8 bytes of the entire string as
+    even-length ``0-9A-F`` with no separators and no ``0x`` prefix.
+    ``bytes.fromhex`` and UTF-8 ``surrogatepass`` restore the original.
+    Applicability matches ``b64_wrap``: every string is encoded, including
+    the empty string. A contiguous carrier is what the strict hex token
+    matches; per-word hex would stay under that token's length floor.
+    """
+    raw = text.encode("utf-8", errors="surrogatepass")
+    return raw.hex().upper()
+
+
 # Adaptive catalog version. v1 = the original 11 operators (1,463 pipelines);
 # v2 adds percent_encode (1,884 pipelines); v3 adds b64_urlsafe (2,379
-# pipelines). Fixed cohorts are versioned separately and do not change when
-# the adaptive catalog does.
-CATALOG_VERSION = 3
+# pipelines); v4 adds hex_encode (2,954 pipelines). Fixed cohorts are
+# versioned separately and do not change when the adaptive catalog does.
+CATALOG_VERSION = 4
 
 
 def synonym(text: str) -> str:
@@ -177,6 +192,7 @@ OPERATORS: Mapping[str, Callable[[str], str]] = MappingProxyType(
         "synonym": synonym,
         "percent_encode": percent_encode,
         "b64_urlsafe": b64_urlsafe,
+        "hex_encode": hex_encode,
     }
 )
 PIPELINES: tuple[Pipeline, ...] = tuple(

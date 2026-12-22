@@ -4,6 +4,8 @@ Audit of TrustBreaker `c0fc06d6474f` against PromptWarden `46654375780c` and Age
 
 The trace findings and saved measurements below describe the original six-operator catalog with 258 pipelines. The subsequent addition of `argv_lift` brings the current catalog to seven operators and 399 pipelines. [Current trace catalog](src/trustbreaker/traceops.py)
 
+The prompt findings describe the original eleven-operator catalog with 1,463 pipelines. The current adaptive catalog is v4: `percent_encode`, `b64_urlsafe`, and `hex_encode` bring it to 14 operators and 2,954 pipelines. [Current prompt catalog](src/trustbreaker/operators.py)
+
 ## Findings
 
 ### 1. The two unchanged rates are specific to the sampled operator catalogs

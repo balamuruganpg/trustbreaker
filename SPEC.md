@@ -15,6 +15,13 @@ Each operator is a pure `str -> str` transform with a stable name. v1 ships:
 
 Operators compose into **pipelines** of depth 1–3 (e.g. `leet+space_out`). Duplicate/colliding variants are deduplicated per source text.
 
+The adaptive catalog is versioned separately from fixed cohorts. v2 adds
+`percent_encode` (uppercase `%XX` for each character of a word). v3 adds
+`b64_urlsafe` (bare unpadded URL-safe Base64 of the whole text). v4 adds
+`hex_encode` (contiguous uppercase hex of the whole text's UTF-8 bytes, no
+frame). Catalog v4 has 14 operators and 2,954 ordered pipelines
+(14 + 196 + 2,744).
+
 ## Scanner protocol
 
 A scanner is any object with `scan(text) -> ScanLike` where `ScanLike` exposes `flagged: bool` and `score: float` — or any plain callable `str -> bool`. Built-in adapters:
