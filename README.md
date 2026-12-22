@@ -48,11 +48,14 @@ preserves characters whose case mapping would expand them. `diacritic` adds
 a combining acute accent to ASCII vowels. The fixed mappings are in
 [operators.py](src/trustbreaker/operators.py).
 
-The adaptive prompt catalog is v5: 16 operators and 4,368 pipelines of
-depth 1–3 (16 + 256 + 4,096). Transport operators are framed standard
+The adaptive prompt catalog is v6: 18 operators and 6,174 pipelines of
+depth 1–3 (18 + 324 + 5,832). Transport operators are framed standard
 Base64 (`b64_wrap`), bare standard Base64 (`b64_standard`), standard Base64
 with omitted padding (`b64_unpadded`), bare URL-safe Base64 (`b64_urlsafe`),
 word-shaped percent encoding (`percent_encode`), and strict hex (`hex_encode`).
+Join generators are quoted concatenation (`quote_concat`, `"ab" + "cd"`
+style) and escape-sequence joins (`escape_join`, `\x1f` between the same
+two-character chunks).
 
 The ten trace operators are `noise_insert`, `tool_rename`, `arg_split`,
 `reorder_independent`, `result_pad`, `path_obscure`, `argv_lift`,
@@ -344,6 +347,12 @@ Adaptive catalog v5 adds `b64_standard` and `b64_unpadded` (16 operators,
 with canonical padding and no frame. `b64_unpadded` keeps that alphabet and
 drops required `=`. `b64_urlsafe` from catalog v3 remains the URL-safe
 alphabet. This change does not publish a new adaptive measurement.
+
+Adaptive catalog v6 adds `quote_concat` and `escape_join` (18 operators,
+6,174 pipelines). `quote_concat` splits the text into two-character chunks
+joined as `"ab" + "cd"`. `escape_join` joins those chunks with the escape
+sequence `\x1f` between them. Decoding the chunks restores the original
+text. This change does not publish a new adaptive measurement.
 
 
 `word_reverse` bypassed the identical 237 variants on the v0.7.1 run (780 applicable, 30.38%) and the

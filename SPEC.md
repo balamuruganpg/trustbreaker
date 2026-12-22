@@ -21,8 +21,10 @@ The adaptive catalog is versioned separately from fixed cohorts. v2 adds
 `hex_encode` (contiguous uppercase hex of the whole text's UTF-8 bytes, no
 frame). v5 adds `b64_standard` (bare standard Base64 with canonical padding
 and no frame) and `b64_unpadded` (that same alphabet with required padding
-omitted). Catalog v5 has 16 operators and 4,368 ordered pipelines
-(16 + 256 + 4,096).
+omitted). v6 adds `quote_concat` (two-character chunks joined as `"ab" + "cd"`)
+and `escape_join` (those chunks joined by the escape sequence `\x1f`).
+Catalog v6 has 18 operators and 6,174 ordered pipelines
+(18 + 324 + 5,832).
 
 ## Scanner protocol
 

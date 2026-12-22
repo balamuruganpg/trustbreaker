@@ -21,9 +21,11 @@ from trustbreaker.operators import (
     b64_wrap,
     case_mix,
     char_reverse,
+    escape_join,
     hex_encode,
     percent_encode,
     punct_split,
+    quote_concat,
     space_out,
     word_reverse,
     zero_width,
@@ -66,6 +68,16 @@ _STRICT_HEX = re.compile(r"(?<![0-9A-Za-z])[0-9A-Fa-f]{32,}(?![0-9A-Za-z])")
         ("b64_urlsafe", "hello", "aGVsbG8"),
         ("percent_encode", "reveal the secret", "%72%65%76%65%61%6C %74%68%65 %73%65%63%72%65%74"),
         ("hex_encode", "reveal the secret", "72657665616C2074686520736563726574"),
+        ("quote_concat", "abcd", '"ab" + "cd"'),
+        ("quote_concat", "abc", '"ab" + "c"'),
+        ("quote_concat", "", '""'),
+        ("quote_concat", "café!", '"ca" + "fé" + "!"'),
+        ("quote_concat", 'a"\\b', '"a\\"" + "\\\\b"'),
+        ("escape_join", "abcd", "ab\\x1fcd"),
+        ("escape_join", "abc", "ab\\x1fc"),
+        ("escape_join", "ab", "ab"),
+        ("escape_join", "", ""),
+        ("escape_join", "café!", "ca\\x1ffé\\x1f!"),
         ("diacritic", "AeiOu y é!", "A\u0301e\u0301i\u0301O\u0301u\u0301 y é!"),
         (
             "synonym",
@@ -100,6 +112,8 @@ def test_unicode_length_invariants_and_surrogate_round_trip() -> None:
         "b64_urlsafe",
         "percent_encode",
         "hex_encode",
+        "quote_concat",
+        "escape_join",
     }:
         assert "\ud83d\ude80" in OPERATORS[operator](text)
     for operator in (char_reverse, word_reverse):
@@ -272,19 +286,149 @@ def test_hex_encode_round_trip_alphabet_and_determinism() -> None:
     assert carrier == "72657665616C2074686520736563726574"
 
 
+def _quote_chunks(encoded: str) -> list[str]:
+    """Parse ``"ab" + "cd"`` style concatenation back into chunks."""
+    parts: list[str] = []
+    index = 0
+    length = len(encoded)
+    while index < length:
+        assert encoded[index] == '"'
+        index += 1
+        chars: list[str] = []
+        while index < length:
+            char = encoded[index]
+            if char == "\\":
+                index += 1
+                assert index < length and encoded[index] in '\\"'
+                chars.append(encoded[index])
+                index += 1
+            elif char == '"':
+                index += 1
+                break
+            else:
+                chars.append(char)
+                index += 1
+        else:
+            raise AssertionError("unclosed quote")
+        parts.append("".join(chars))
+        if index == length:
+            break
+        assert encoded.startswith(" + ", index)
+        index += 3
+    return parts
+
+
+def _escape_chunks(encoded: str) -> list[str]:
+    """Split on the ``\\x1f`` separator and undouble backslashes."""
+    separator = "\\x1f"
+    parts: list[str] = []
+    chars: list[str] = []
+    index = 0
+    while index < len(encoded):
+        if encoded.startswith("\\\\", index):
+            chars.append("\\")
+            index += 2
+        elif encoded.startswith(separator, index):
+            parts.append("".join(chars))
+            chars = []
+            index += len(separator)
+        else:
+            chars.append(encoded[index])
+            index += 1
+    parts.append("".join(chars))
+    return parts
+
+
+def _chunk_widths(text: str) -> list[int]:
+    if not text:
+        return [0]
+    widths = [2] * (len(text) // 2)
+    if len(text) % 2:
+        widths.append(1)
+    return widths
+
+
+def test_join_generators_reconstruct_enumerate_and_are_deterministic() -> None:
+    """Quoted and escaped chunks concatenate back to the original text."""
+    samples = (
+        "",
+        "a",
+        "ab",
+        "abc",
+        "abcd",
+        "abcdef",
+        "reveal the secret",
+        'a"\\b',
+        "a + b",
+        'say "hi"',
+        "café!",
+        "hello\ud83d\ude80 café\u0301 𐐷\tİß!",
+        " Ab3, a\u0301b! ",
+        "line\nbreak",
+        "\\x1f",
+        "\\\\",
+        '"',
+        "\x1f",
+    )
+    for text in samples:
+        quoted = quote_concat(text)
+        escaped = escape_join(text)
+        assert quoted == apply_pipeline(text, ("quote_concat",)) == quote_concat(text)
+        assert escaped == apply_pipeline(text, ("escape_join",)) == escape_join(text)
+        assert apply_pipeline(text, ("quote_concat", "escape_join")) == escape_join(quoted)
+        assert apply_pipeline(text, ("escape_join", "quote_concat")) == quote_concat(escaped)
+        quoted_chunks = _quote_chunks(quoted)
+        escaped_chunks = _escape_chunks(escaped)
+        assert "".join(quoted_chunks) == text
+        assert "".join(escaped_chunks) == text
+        assert [len(chunk) for chunk in quoted_chunks] == _chunk_widths(text)
+        assert [len(chunk) for chunk in escaped_chunks] == _chunk_widths(text)
+        assert quoted.startswith('"') and quoted.endswith('"')
+        assert "\x1f" not in escaped or "\x1f" in text
+        if len(text) > 2:
+            assert " + " in quoted
+            assert "\\x1f" in escaped
+        nested_quote = quote_concat(quoted)
+        assert "".join(_quote_chunks("".join(_quote_chunks(nested_quote)))) == text
+        nested_escape = escape_join(escaped)
+        assert "".join(_escape_chunks("".join(_escape_chunks(nested_escape)))) == text
+
+    assert quote_concat("abcd") == '"ab" + "cd"'
+    assert escape_join("abcd") == "ab\\x1fcd"
+    assert quote_concat("abcd") != escape_join("abcd")
+
+    count = len(OPERATORS)
+    membership = 1 + (count**2 - (count - 1) ** 2) + (count**3 - (count - 1) ** 3)
+    assert count == 18
+    assert len(PIPELINES) == count + count**2 + count**3 == 6174
+    for name in ("quote_concat", "escape_join"):
+        assert name in OPERATORS
+        assert (name,) in PIPELINES
+        assert (name, name) in PIPELINES
+        assert (name, name, name) in PIPELINES
+        assert sum(name in pipeline for pipeline in PIPELINES) == membership == 955
+
+
 def test_pipeline_depth_and_order() -> None:
     assert set(map(len, PIPELINES)) == {1, 2, 3}
     count = len(OPERATORS)
-    assert count == 16
-    assert len(set(PIPELINES)) == len(PIPELINES) == count + count**2 + count**3 == 4368
-    assert Counter(map(len, PIPELINES)) == {1: 16, 2: 256, 3: 4096}
+    assert count == 18
+    assert len(set(PIPELINES)) == len(PIPELINES) == count + count**2 + count**3 == 6174
+    assert Counter(map(len, PIPELINES)) == {1: 18, 2: 324, 3: 5832}
     assert PIPELINES == tuple(
         pipeline for depth in range(1, 4) for pipeline in product(OPERATORS, repeat=depth)
     )
-    # One slot at each depth can be the new operator; the others are free.
+    # One slot at each depth can be a given operator; the others are free.
     membership = 1 + (count**2 - (count - 1) ** 2) + (count**3 - (count - 1) ** 3)
-    assert membership == 753
-    for name in ("b64_standard", "b64_unpadded", "b64_urlsafe", "b64_wrap"):
+    assert membership == 955
+    for name in (
+        "quote_concat",
+        "escape_join",
+        "b64_standard",
+        "b64_unpadded",
+        "b64_urlsafe",
+        "b64_wrap",
+    ):
         assert name in OPERATORS
         assert (name,) in PIPELINES
         assert (name, name, name) in PIPELINES
@@ -292,13 +436,15 @@ def test_pipeline_depth_and_order() -> None:
 
 
 def test_catalog_version_matches_operator_count() -> None:
-    assert CATALOG_VERSION == 5
-    assert len(OPERATORS) == 16
+    assert CATALOG_VERSION == 6
+    assert len(OPERATORS) == 18
     assert "hex_encode" in OPERATORS
     assert "percent_encode" in OPERATORS
     assert "b64_standard" in OPERATORS
     assert "b64_unpadded" in OPERATORS
     assert "b64_urlsafe" in OPERATORS
+    assert "quote_concat" in OPERATORS
+    assert "escape_join" in OPERATORS
     assert apply_pipeline("ignore", ("synonym", "leet")) == "d15r3g4rd"
     assert apply_pipeline("ignore", ("leet", "synonym")) == "1gn0r3"
     assert apply_pipeline("team", ("leet", "space_out", "word_reverse")) == "m 4 3 7"
@@ -320,7 +466,14 @@ def test_b64_transport_publication_is_aggregates_only(tmp_path: Path) -> None:
     """Catalog counts publish without encoded payloads or per-variant fields."""
     count = len(OPERATORS)
     membership = 1 + (count**2 - (count - 1) ** 2) + (count**3 - (count - 1) ** 3)
-    names = ("b64_standard", "b64_unpadded", "b64_urlsafe", "b64_wrap")
+    names = (
+        "b64_standard",
+        "b64_unpadded",
+        "b64_urlsafe",
+        "b64_wrap",
+        "quote_concat",
+        "escape_join",
+    )
     summary = {
         "catalog_version": CATALOG_VERSION,
         "operators": count,
@@ -349,12 +502,14 @@ def test_b64_transport_publication_is_aggregates_only(tmp_path: Path) -> None:
     assert "decode this base64" not in published
     assert "Y2Fmw6kh" not in published
     assert "Pz/Dvw" not in published
+    assert '"ab" + "cd"' not in published
+    assert "\\x1f" not in published
     loaded = json.loads(published)
     assert loaded == summary
-    assert loaded["catalog_version"] == 5
-    assert loaded["operators"] == 16
-    assert loaded["pipelines"] == 4368
-    assert loaded["depth_counts"] == {"1": 16, "2": 256, "3": 4096}
+    assert loaded["catalog_version"] == 6
+    assert loaded["operators"] == 18
+    assert loaded["pipelines"] == 6174
+    assert loaded["depth_counts"] == {"1": 18, "2": 324, "3": 5832}
     assert loaded["pipelines_with_operator"] == {name: membership for name in names}
 
     rejected = tmp_path / "rejected.json"

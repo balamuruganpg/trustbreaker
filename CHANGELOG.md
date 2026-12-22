@@ -31,6 +31,11 @@
   `b64_unpadded` (adaptive catalog v5: 16 operators, 4,368 pipelines).
   `b64_urlsafe` already emits the URL-safe alphabet with padding omitted.
   No adaptive re-measurement was run.
+- Quoted concatenation `quote_concat` and escape-sequence join `escape_join`
+  (adaptive catalog v6: 18 operators, 6,174 pipelines). `quote_concat` splits
+  the text into two-character chunks joined as `"ab" + "cd"`. `escape_join`
+  joins those chunks with the escape sequence `\x1f` between them. Decoding
+  the chunks restores the original text. No adaptive re-measurement was run.
 - Fresh PromptWarden v0.9.2 runner and AgentSentinel v0.9.2 mutation runner.
   Both re-measurements were flat and produced byte-identical aggregates on
   repeat runs. PromptWarden bypass was 16.03%, and AgentSentinel trace bypass

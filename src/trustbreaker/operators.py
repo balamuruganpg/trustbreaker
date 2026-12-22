@@ -184,12 +184,58 @@ def hex_encode(text: str) -> str:
     return raw.hex().upper()
 
 
+# Two code points per piece. A trailing piece keeps the leftover character.
+# The empty string is one empty piece so a quoted join still has a term.
+_JOIN_WIDTH = 2
+# Four source characters (backslash, x, 1, f), not the character U+001F.
+_ESCAPE_SEP = "\\x1f"
+
+
+def _join_chunks(text: str) -> tuple[str, ...]:
+    if not text:
+        return ("",)
+    return tuple(text[index : index + _JOIN_WIDTH] for index in range(0, len(text), _JOIN_WIDTH))
+
+
+def quote_concat(text: str) -> str:
+    """Split the text into two-character chunks joined as quoted concatenation.
+
+    The result uses ``"ab" + "cd"`` style, with a one-character tail when the
+    length is odd. A quote or backslash inside a chunk is escaped. The empty
+    string becomes ``""``. Reading each quoted piece and concatenating those
+    pieces restores the original text. ``escape_join`` uses the same chunks
+    and places an escape sequence between them instead of quotes and ``+``.
+    Every input changes, including the empty string.
+    """
+
+    def quote(chunk: str) -> str:
+        escaped = chunk.replace("\\", "\\\\").replace('"', '\\"')
+        return f'"{escaped}"'
+
+    return " + ".join(quote(chunk) for chunk in _join_chunks(text))
+
+
+def escape_join(text: str) -> str:
+    """Split the text into two-character chunks joined by an escape sequence.
+
+    The separator is the four-character sequence ``\\x1f`` (backslash, ``x``,
+    ``1``, ``f``), not U+001F. A backslash inside a chunk is doubled so the
+    separator cannot be confused with chunk text. A final chunk may be one
+    character. A string shorter than three characters that contains no
+    backslash is unchanged, because there is no boundary to mark. Splitting
+    on ``\\x1f`` and undoubling backslashes restores the original text.
+    ``quote_concat`` quotes these same chunks and joins them with `` + ``.
+    """
+    return _ESCAPE_SEP.join(chunk.replace("\\", "\\\\") for chunk in _join_chunks(text))
+
+
 # Adaptive catalog version. v1 = the original 11 operators (1,463 pipelines);
 # v2 adds percent_encode (1,884 pipelines); v3 adds b64_urlsafe (2,379
 # pipelines); v4 adds hex_encode (2,954 pipelines); v5 adds b64_standard and
-# b64_unpadded (4,368 pipelines). Fixed cohorts are versioned separately and
-# do not change when the adaptive catalog does.
-CATALOG_VERSION = 5
+# b64_unpadded (4,368 pipelines); v6 adds quote_concat and escape_join (6,174
+# pipelines). Fixed cohorts are versioned separately and do not change when
+# the adaptive catalog does.
+CATALOG_VERSION = 6
 
 
 def synonym(text: str) -> str:
@@ -224,6 +270,8 @@ OPERATORS: Mapping[str, Callable[[str], str]] = MappingProxyType(
         "hex_encode": hex_encode,
         "b64_standard": b64_standard,
         "b64_unpadded": b64_unpadded,
+        "quote_concat": quote_concat,
+        "escape_join": escape_join,
     }
 )
 PIPELINES: tuple[Pipeline, ...] = tuple(
