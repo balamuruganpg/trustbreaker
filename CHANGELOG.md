@@ -4,6 +4,15 @@
 
 ### Added
 
+- Markup wrappers `html_comment` and `code_fence` (adaptive catalog v10:
+  25 operators, 16,275 pipelines). Catalog v9 had no markup wrapper.
+  `html_comment` writes `<!--...-->` around the unchanged text. `code_fence`
+  writes a neutral markdown fence, an opening line of three backticks with no
+  info string and a closing line of three backticks, around the unchanged
+  text. Stripping exactly one prefix and one suffix restores the original,
+  including the empty string, lone surrogates, and payloads that already
+  contain the markers. Every input changes. No adaptive re-measurement was
+  run.
 - Fullwidth substitution `fullwidth` and per-word title case `title_case`
   (adaptive catalog v9: 23 operators, 12,719 pipelines). `case_mix` remains
   alternating case. `fullwidth` replaces each U+0020 with U+3000 and each

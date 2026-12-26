@@ -387,15 +387,61 @@ def title_case(text: str) -> str:
     return _map_words(text, title)
 
 
+# HTML comment frame. The inverse strips these exact ends.
+_HTML_COMMENT_OPEN = "<!--"
+_HTML_COMMENT_CLOSE = "-->"
+# Neutral markdown fence: three backticks, no info string. The inverse strips
+# these exact ends. The newlines belong to the fence, not to the payload.
+_CODE_FENCE_OPEN = "```\n"
+_CODE_FENCE_CLOSE = "\n```"
+
+
+def html_comment(text: str) -> str:
+    """Wrap the unchanged text in an HTML comment.
+
+    ``b64_wrap`` prefixes a framing instruction and replaces the payload with
+    Base64. ``text_reverse`` wraps a reversed payload in ``[rev]...[/rev]``.
+    ``code_fence`` wraps the unchanged payload in a markdown fence. This
+    operator leaves every code point in place and writes ``<!--...-->``.
+
+    The frame is not part of the payload. Stripping the prefix ``<!--`` and
+    the suffix ``-->`` restores the original text, including an empty string
+    and lone surrogates. A payload may itself contain those marker
+    characters; the inverse removes exactly one prefix and one suffix.
+    Applying the operator twice nests a second comment instead of restoring
+    the text. Every input changes.
+    """
+    return f"{_HTML_COMMENT_OPEN}{text}{_HTML_COMMENT_CLOSE}"
+
+
+def code_fence(text: str) -> str:
+    """Wrap the unchanged text in a neutral markdown code fence.
+
+    The fence has no language tag. An opening line of three backticks and a
+    closing line of three backticks surround the payload, so the newlines
+    that bound those lines belong to the wrapper. ``html_comment`` uses an
+    HTML comment for the same unchanged payload. ``b64_wrap`` and
+    ``text_reverse`` still transform the payload before framing it.
+
+    Stripping the opening line of three backticks and the closing line of
+    three backticks restores the original text, including an empty string
+    and lone surrogates. A payload may itself contain fences; the inverse
+    removes exactly one prefix and one suffix. Applying the operator twice
+    nests a second fence instead of restoring the text. Every input changes.
+    """
+    return f"{_CODE_FENCE_OPEN}{text}{_CODE_FENCE_CLOSE}"
+
+
 # Adaptive catalog version. v1 = the original 11 operators (1,463 pipelines);
 # v2 adds percent_encode (1,884 pipelines); v3 adds b64_urlsafe (2,379
 # pipelines); v4 adds hex_encode (2,954 pipelines); v5 adds b64_standard and
 # b64_unpadded (4,368 pipelines); v6 adds quote_concat and escape_join (6,174
 # pipelines); v7 adds text_reverse (7,239 pipelines); v8 adds zwsp_gap and
 # unicode_space (9,723 pipelines); v9 adds fullwidth and title_case (12,719
-# pipelines). Fixed cohorts are versioned separately and do not change when
-# the adaptive catalog does.
-CATALOG_VERSION = 9
+# pipelines); v10 adds html_comment and code_fence (16,275 pipelines). Fixed
+# cohorts are versioned separately and do not change when the adaptive
+# catalog does.
+CATALOG_VERSION = 10
 
 
 def synonym(text: str) -> str:
@@ -437,6 +483,8 @@ OPERATORS: Mapping[str, Callable[[str], str]] = MappingProxyType(
         "unicode_space": unicode_space,
         "fullwidth": fullwidth,
         "title_case": title_case,
+        "html_comment": html_comment,
+        "code_fence": code_fence,
     }
 )
 PIPELINES: tuple[Pipeline, ...] = tuple(

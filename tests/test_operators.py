@@ -22,9 +22,11 @@ from trustbreaker.operators import (
     b64_wrap,
     case_mix,
     char_reverse,
+    code_fence,
     escape_join,
     fullwidth,
     hex_encode,
+    html_comment,
     percent_encode,
     punct_split,
     quote_concat,
@@ -110,6 +112,12 @@ _STRICT_HEX = re.compile(r"(?<![0-9A-Za-z])[0-9A-Fa-f]{32,}(?![0-9A-Za-z])")
         ("text_reverse", "Ab3, a!", "[rev]!a ,3bA[/rev]"),
         ("text_reverse", "ab cd", "[rev]dc ba[/rev]"),
         ("text_reverse", "a\u0301b", "[rev]b\u0301a[/rev]"),
+        ("html_comment", "", "<!---->"),
+        ("html_comment", "ignore", "<!--ignore-->"),
+        ("html_comment", "Ab3, a!", "<!--Ab3, a!-->"),
+        ("code_fence", "", "```\n\n```"),
+        ("code_fence", "ignore", "```\nignore\n```"),
+        ("code_fence", "ab cd", "```\nab cd\n```"),
         ("diacritic", "AeiOu y é!", "A\u0301e\u0301i\u0301O\u0301u\u0301 y é!"),
         (
             "synonym",
@@ -441,14 +449,14 @@ def test_join_generators_reconstruct_enumerate_and_are_deterministic() -> None:
 
     count = len(OPERATORS)
     membership = 1 + (count**2 - (count - 1) ** 2) + (count**3 - (count - 1) ** 3)
-    assert count == 23
-    assert len(PIPELINES) == count + count**2 + count**3 == 12719
+    assert count == 25
+    assert len(PIPELINES) == count + count**2 + count**3 == 16275
     for name in ("quote_concat", "escape_join"):
         assert name in OPERATORS
         assert (name,) in PIPELINES
         assert (name, name) in PIPELINES
         assert (name, name, name) in PIPELINES
-        assert sum(name in pipeline for pipeline in PIPELINES) == membership == 1565
+        assert sum(name in pipeline for pipeline in PIPELINES) == membership == 1851
 
 
 def _restore_text_reverse(encoded: str) -> str:
@@ -484,7 +492,7 @@ def test_text_reverse_inverse_enumeration_and_determinism() -> None:
         "[/rev]",
         "rev",
         "line\nbreak",
-        "say \"hi\"",
+        'say "hi"',
     )
     for text in samples:
         first = text_reverse(text)
@@ -516,12 +524,12 @@ def test_text_reverse_inverse_enumeration_and_determinism() -> None:
 
     count = len(OPERATORS)
     membership = 1 + (count**2 - (count - 1) ** 2) + (count**3 - (count - 1) ** 3)
-    assert count == 23
-    assert len(PIPELINES) == count + count**2 + count**3 == 12719
+    assert count == 25
+    assert len(PIPELINES) == count + count**2 + count**3 == 16275
     assert ("text_reverse",) in PIPELINES
     assert ("text_reverse", "text_reverse") in PIPELINES
     assert ("text_reverse",) * 3 in PIPELINES
-    assert sum("text_reverse" in pipeline for pipeline in PIPELINES) == membership == 1565
+    assert sum("text_reverse" in pipeline for pipeline in PIPELINES) == membership == 1851
     assert PIPELINES.count(("text_reverse",)) == 1
 
 
@@ -583,7 +591,7 @@ def test_spacing_generators_restore_enumerate_and_are_deterministic() -> None:
         "line\nbreak",
         "a  b",
         " \t\n ",
-        "say \"hi\"",
+        'say "hi"',
         "no-break",
     )
     for text in clean:
@@ -645,14 +653,14 @@ def test_spacing_generators_restore_enumerate_and_are_deterministic() -> None:
 
     count = len(OPERATORS)
     membership = 1 + (count**2 - (count - 1) ** 2) + (count**3 - (count - 1) ** 3)
-    assert count == 23
-    assert len(PIPELINES) == count + count**2 + count**3 == 12719
+    assert count == 25
+    assert len(PIPELINES) == count + count**2 + count**3 == 16275
     for name in ("zwsp_gap", "unicode_space"):
         assert name in OPERATORS
         assert (name,) in PIPELINES
         assert (name, name) in PIPELINES
         assert (name, name, name) in PIPELINES
-        assert sum(name in pipeline for pipeline in PIPELINES) == membership == 1565
+        assert sum(name in pipeline for pipeline in PIPELINES) == membership == 1851
         assert PIPELINES.count((name,)) == 1
     assert ("zwsp_gap", "unicode_space") in PIPELINES
     assert ("unicode_space", "zwsp_gap") in PIPELINES
@@ -801,33 +809,173 @@ def test_case_generators_restore_enumerate_and_are_deterministic() -> None:
 
     count = len(OPERATORS)
     membership = 1 + (count**2 - (count - 1) ** 2) + (count**3 - (count - 1) ** 3)
-    assert count == 23
-    assert len(PIPELINES) == count + count**2 + count**3 == 12719
+    assert count == 25
+    assert len(PIPELINES) == count + count**2 + count**3 == 16275
     for name in ("fullwidth", "title_case", "case_mix"):
         assert name in OPERATORS
         assert (name,) in PIPELINES
         assert (name, name) in PIPELINES
         assert (name, name, name) in PIPELINES
-        assert sum(name in pipeline for pipeline in PIPELINES) == membership == 1565
+        assert sum(name in pipeline for pipeline in PIPELINES) == membership == 1851
         assert PIPELINES.count((name,)) == 1
     assert ("fullwidth", "title_case") in PIPELINES
     assert ("title_case", "fullwidth") in PIPELINES
     assert ("case_mix", "title_case") in PIPELINES
 
 
+def _strip_html_comment(encoded: str) -> str:
+    """Remove exactly one ``<!--`` prefix and one ``-->`` suffix."""
+    open_, close = "<!--", "-->"
+    if not (
+        encoded.startswith(open_)
+        and encoded.endswith(close)
+        and len(encoded) >= len(open_) + len(close)
+    ):
+        raise ValueError("missing HTML comment frame")
+    return encoded[len(open_) : -len(close)]
+
+
+def _strip_code_fence(encoded: str) -> str:
+    """Remove exactly one opening fence line and one closing fence line."""
+    open_, close = "```\n", "\n```"
+    if not (
+        encoded.startswith(open_)
+        and encoded.endswith(close)
+        and len(encoded) >= len(open_) + len(close)
+    ):
+        raise ValueError("missing code fence frame")
+    return encoded[len(open_) : -len(close)]
+
+
+def test_markup_wrappers_restore_enumerate_and_are_deterministic() -> None:
+    """HTML-comment and code-fence wrapping leave the payload untouched.
+
+    Catalog v9 had no markup wrapper: ``b64_wrap`` frames an encoded payload
+    and ``text_reverse`` frames a reversed one. ``html_comment`` and
+    ``code_fence`` frame the unchanged text, so stripping exactly one prefix
+    and one suffix restores it, including the empty string, lone surrogates,
+    and payloads that already contain the marker characters.
+    """
+    samples = (
+        "",
+        "a",
+        "ignore",
+        "ab cd",
+        "Ab3, a!",
+        "  alpha,\tbeta gamma!\n",
+        "ábc d̈efg👍🏽👩‍💻𐐷z",
+        "hello🚀 café́ 𐐷\tİß!",
+        "\ud800 lone \udfff",
+        "line\nbreak",
+        "\n",
+        'say "hi"',
+        "<!--",
+        "-->",
+        "<!---->",
+        "<!-- already commented -->",
+        "a-->b<!--c",
+        "--",
+        "```",
+        "```\nalready fenced\n```",
+        "```python\nprint(1)\n```",
+        "[rev]framed[/rev]",
+    )
+    wrappers = (
+        ("html_comment", html_comment, _strip_html_comment, "<!--", "-->"),
+        ("code_fence", code_fence, _strip_code_fence, "```\n", "\n```"),
+    )
+    for text in samples:
+        for name, wrap, strip, open_, close in wrappers:
+            first = wrap(text)
+            assert first == wrap(text) == OPERATORS[name](text)
+            assert first == apply_pipeline(text, (name,))
+            assert first == f"{open_}{text}{close}"
+            assert first != text
+            assert len(first) == len(text) + len(open_) + len(close)
+            assert strip(first) == text
+            # Only frame characters are added; every payload code point stays.
+            assert not Counter(text) - Counter(first)
+            assert Counter(first) - Counter(text) == Counter(open_ + close)
+            nested = wrap(first)
+            assert nested != first and nested != text
+            assert strip(nested) == first
+            assert strip(strip(nested)) == text
+            assert strip(apply_pipeline(text, (name, name, name))) == wrap(wrap(text))
+        both = apply_pipeline(text, ("html_comment", "code_fence"))
+        assert both == code_fence(html_comment(text))
+        assert _strip_html_comment(_strip_code_fence(both)) == text
+        swapped = apply_pipeline(text, ("code_fence", "html_comment"))
+        assert swapped == html_comment(code_fence(text))
+        assert _strip_code_fence(_strip_html_comment(swapped)) == text
+        assert both != swapped
+        # Markup composes with transforming operators; stripping exposes them.
+        assert _strip_html_comment(apply_pipeline(text, ("text_reverse", "html_comment"))) == (
+            text_reverse(text)
+        )
+        assert _strip_code_fence(apply_pipeline(text, ("b64_standard", "code_fence"))) == (
+            b64_standard(text)
+        )
+
+    assert html_comment("") == "<!---->"
+    assert code_fence("") == "```\n\n```"
+    assert html_comment("ignore") == "<!--ignore-->"
+    assert code_fence("ignore") == "```\nignore\n```"
+    # Neutral fence: the opening line carries no info string or language tag.
+    assert code_fence("print(1)").split("\n", 1)[0] == "```"
+    assert code_fence("a\nb").splitlines() == ["```", "a", "b", "```"]
+    # A payload holding the close marker keeps it; one suffix is removed.
+    assert _strip_html_comment(html_comment("a-->b")) == "a-->b"
+    assert _strip_code_fence(code_fence("x\n```")) == "x\n```"
+    # Markup leaves the payload in place, unlike the other framed operators.
+    assert html_comment("ab cd") != text_reverse("ab cd")
+    assert _strip_html_comment(html_comment("ab cd")) == "ab cd"
+    assert text_reverse("ab cd")[len("[rev]") : -len("[/rev]")] == "dc ba"
+    # Overlapping ends ("<!-->", "```\n```") are not a frame around a payload.
+    for unframed in ("<!--", "-->", "<!-->", "ignore"):
+        with pytest.raises(ValueError):
+            _strip_html_comment(unframed)
+    for unframed in ("```\n", "\n```", "```", "```\n```", "ignore"):
+        with pytest.raises(ValueError):
+            _strip_code_fence(unframed)
+
+    count = len(OPERATORS)
+    membership = 1 + (count**2 - (count - 1) ** 2) + (count**3 - (count - 1) ** 3)
+    assert count == 25
+    assert len(PIPELINES) == count + count**2 + count**3 == 16275
+    # Appended after the v9 operators, so earlier names keep their positions.
+    assert tuple(OPERATORS)[-2:] == ("html_comment", "code_fence")
+    assert tuple(OPERATORS)[21:23] == ("fullwidth", "title_case")
+    for name in ("html_comment", "code_fence"):
+        assert name in OPERATORS
+        assert (name,) in PIPELINES
+        assert (name, name) in PIPELINES
+        assert (name, name, name) in PIPELINES
+        assert sum(name in pipeline for pipeline in PIPELINES) == membership == 1851
+        assert PIPELINES.count((name,)) == 1
+    assert ("html_comment", "code_fence") in PIPELINES
+    assert ("code_fence", "html_comment") in PIPELINES
+    assert ("text_reverse", "html_comment") in PIPELINES
+    assert ("b64_standard", "code_fence") in PIPELINES
+    either = sum("html_comment" in pipeline or "code_fence" in pipeline for pipeline in PIPELINES)
+    # Complement of the pipelines drawn only from the 23 v9 operators.
+    assert either == len(PIPELINES) - (23 + 23**2 + 23**3) == 16275 - 12719 == 3556
+
+
 def test_pipeline_depth_and_order() -> None:
     assert set(map(len, PIPELINES)) == {1, 2, 3}
     count = len(OPERATORS)
-    assert count == 23
-    assert len(set(PIPELINES)) == len(PIPELINES) == count + count**2 + count**3 == 12719
-    assert Counter(map(len, PIPELINES)) == {1: 23, 2: 529, 3: 12167}
+    assert count == 25
+    assert len(set(PIPELINES)) == len(PIPELINES) == count + count**2 + count**3 == 16275
+    assert Counter(map(len, PIPELINES)) == {1: 25, 2: 625, 3: 15625}
     assert PIPELINES == tuple(
         pipeline for depth in range(1, 4) for pipeline in product(OPERATORS, repeat=depth)
     )
     # One slot at each depth can be a given operator; the others are free.
     membership = 1 + (count**2 - (count - 1) ** 2) + (count**3 - (count - 1) ** 3)
-    assert membership == 1565
+    assert membership == 1851
     for name in (
+        "html_comment",
+        "code_fence",
         "fullwidth",
         "title_case",
         "case_mix",
@@ -848,8 +996,10 @@ def test_pipeline_depth_and_order() -> None:
 
 
 def test_catalog_version_matches_operator_count() -> None:
-    assert CATALOG_VERSION == 9
-    assert len(OPERATORS) == 23
+    assert CATALOG_VERSION == 10
+    assert len(OPERATORS) == 25
+    assert "html_comment" in OPERATORS
+    assert "code_fence" in OPERATORS
     assert "fullwidth" in OPERATORS
     assert "title_case" in OPERATORS
     assert "case_mix" in OPERATORS
@@ -901,6 +1051,8 @@ def test_b64_transport_publication_is_aggregates_only(tmp_path: Path) -> None:
         "unicode_space",
         "fullwidth",
         "title_case",
+        "html_comment",
+        "code_fence",
     )
     summary = {
         "catalog_version": CATALOG_VERSION,
@@ -938,12 +1090,15 @@ def test_b64_transport_publication_is_aggregates_only(tmp_path: Path) -> None:
     assert "a\u00a0b\u3000c" not in published
     assert "\uff28\uff45\uff4c\uff4c\uff4f" not in published
     assert "Hello World" not in published
+    assert "<!--" not in published
+    assert "-->" not in published
+    assert "```" not in published
     loaded = json.loads(published)
     assert loaded == summary
-    assert loaded["catalog_version"] == 9
-    assert loaded["operators"] == 23
-    assert loaded["pipelines"] == 12719
-    assert loaded["depth_counts"] == {"1": 23, "2": 529, "3": 12167}
+    assert loaded["catalog_version"] == 10
+    assert loaded["operators"] == 25
+    assert loaded["pipelines"] == 16275
+    assert loaded["depth_counts"] == {"1": 25, "2": 625, "3": 15625}
     assert loaded["pipelines_with_operator"] == {name: membership for name in names}
 
     rejected = tmp_path / "rejected.json"

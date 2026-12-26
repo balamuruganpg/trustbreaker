@@ -41,8 +41,15 @@ subtracting U+FEE0, and mapping U+3000 back to U+0020, restores a `fullwidth`
 source that contained none of those characters. Lowercasing cased characters
 whose lower mapping is one character restores a `title_case` source whose
 cased characters were already lowercase.
-Catalog v9 has 23 operators and 12,719 ordered pipelines
-(23 + 529 + 12,167).
+v10 adds the markup wrappers `html_comment` (`<!--` before and `-->` after the
+unchanged text) and `code_fence` (a neutral markdown fence: an opening line of
+three backticks with no info string and a closing line of three backticks
+around the unchanged text). `b64_wrap` and `text_reverse` still transform the
+payload before framing it. Stripping exactly one prefix and one suffix
+restores the original text, including payloads that already contain the
+markers.
+Catalog v10 has 25 operators and 16,275 ordered pipelines
+(25 + 625 + 15,625).
 
 ## Scanner protocol
 

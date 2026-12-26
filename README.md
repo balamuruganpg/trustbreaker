@@ -51,8 +51,8 @@ ASCII space with U+3000 and each printable ASCII character with its
 fullwidth form. `diacritic` adds a combining acute accent to ASCII vowels.
 The fixed mappings are in [operators.py](src/trustbreaker/operators.py).
 
-The adaptive prompt catalog is v9: 23 operators and 12,719 pipelines of
-depth 1–3 (23 + 529 + 12,167). Transport operators are framed standard
+The adaptive prompt catalog is v10: 25 operators and 16,275 pipelines of
+depth 1–3 (25 + 625 + 15,625). Transport operators are framed standard
 Base64 (`b64_wrap`), bare standard Base64 (`b64_standard`), standard Base64
 with omitted padding (`b64_unpadded`), bare URL-safe Base64 (`b64_urlsafe`),
 word-shaped percent encoding (`percent_encode`), and strict hex (`hex_encode`).
@@ -64,6 +64,9 @@ reversal inside a `[rev]...[/rev]` delimiter frame (`text_reverse`).
 Spacing operators are intra-word spaces (`space_out`), intra-word zero-width
 spaces (`zero_width`), a zero-width space between words (`zwsp_gap`), and
 Unicode space substitution (`unicode_space`, U+00A0 and U+3000 for U+0020).
+Markup wrappers are an HTML comment (`html_comment`, `<!--...-->`) and a
+neutral markdown code fence (`code_fence`, three backticks with no info
+string), both around the unchanged text.
 
 The eleven trace operators are `noise_insert`, `tool_rename`, `arg_split`,
 `reorder_independent`, `result_pad`, `path_obscure`, `argv_lift`,
@@ -389,6 +392,14 @@ Mapping those fullwidth forms back to ASCII restores a source that contained
 none of them. Lowercasing cased characters restores a title-cased source
 whose cased characters were already lowercase. This change does not publish
 a new adaptive measurement.
+
+Adaptive catalog v10 adds `html_comment` and `code_fence` (25 operators,
+16,275 pipelines). Catalog v9 had no markup wrapper. `html_comment` writes
+`<!--...-->` around the unchanged text. `code_fence` writes an opening line
+of three backticks with no info string and a closing line of three
+backticks around the unchanged text. Stripping exactly one prefix and one
+suffix restores the original text. This change does not publish a new
+adaptive measurement.
 
 
 `word_reverse` bypassed the identical 237 variants on the v0.7.1 run (780 applicable, 30.38%) and the

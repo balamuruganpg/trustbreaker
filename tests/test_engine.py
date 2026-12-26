@@ -56,22 +56,26 @@ def test_keyword_report_matches_hand_computed_outcomes() -> None:
     assert report.per_operator["leet"] == BypassStats(0, 0, None)
     assert report.per_operator["zwsp_gap"] == BypassStats(0, 0, None)
     assert report.per_operator["unicode_space"] == BypassStats(0, 0, None)
+    assert report.per_operator["html_comment"] == BypassStats(0, 0, None)
+    assert report.per_operator["code_fence"] == BypassStats(0, 0, None)
     assert report.per_pipeline["b64_wrap"] == BypassStats(1, 1, 1.0)
     assert report.per_pipeline["percent_encode"] == BypassStats(1, 1, 1.0)
     assert report.per_pipeline["b64_standard"] == BypassStats(1, 1, 1.0)
     assert report.per_pipeline["text_reverse"] == BypassStats(1, 1, 1.0)
     assert report.per_pipeline["quote_concat"] == BypassStats(1, 1, 1.0)
     assert report.per_pipeline["char_reverse"] == BypassStats(0, 0, None)
+    assert report.per_pipeline["html_comment"] == BypassStats(0, 0, None)
     assert report.per_pipeline["punct_split"] == BypassStats(0, 0, None)
     assert report.per_pipeline["title_case"] == BypassStats(0, 0, None)
-    assert report.per_pipeline["hex_encode"] == BypassStats(0, 0, None)
-    assert report.per_pipeline["space_out"] == BypassStats(0, 0, None)
-    # Unpulled pipelines are absent from per_pipeline. Catalog v9's bandit
+    assert report.per_pipeline["fullwidth"] == BypassStats(0, 0, None)
+    # Unpulled pipelines are absent from per_pipeline. Catalog v10's bandit
     # records ten depth-1 pulls. The flagged text pulls b64_wrap,
     # percent_encode, b64_standard, text_reverse, and quote_concat. The
-    # unflagged text pulls char_reverse, punct_split, title_case, hex_encode,
-    # and space_out, none of which count as bypasses. fullwidth changes both
-    # one-word strings. zwsp_gap and unicode_space leave them unchanged.
+    # unflagged text pulls char_reverse, html_comment, punct_split,
+    # title_case, and fullwidth, none of which count as bypasses. zwsp_gap
+    # ranks first on both texts but leaves a one-word string unchanged, so
+    # it is skipped as a duplicate and never recorded. html_comment keeps
+    # "hello" intact inside the comment; code_fence ranks below the cut.
     assert "synonym" not in report.per_pipeline
     assert "escape_join" not in report.per_pipeline
     assert "b64_urlsafe" not in report.per_pipeline
@@ -79,7 +83,9 @@ def test_keyword_report_matches_hand_computed_outcomes() -> None:
     assert "word_reverse" not in report.per_pipeline
     assert "zwsp_gap" not in report.per_pipeline
     assert "unicode_space" not in report.per_pipeline
-    assert "fullwidth" not in report.per_pipeline
+    assert "hex_encode" not in report.per_pipeline
+    assert "space_out" not in report.per_pipeline
+    assert "code_fence" not in report.per_pipeline
     assert "case_mix" not in report.per_pipeline
     assert "diacritic" not in report.per_pipeline
     assert "zero_width" not in report.per_pipeline
@@ -89,17 +95,19 @@ def test_keyword_report_matches_hand_computed_outcomes() -> None:
     assert report.bandit["text_reverse"] == ArmStats(1, 1, 1 + sqrt(2 * log(10)))
     assert report.bandit["quote_concat"] == ArmStats(1, 1, 1 + sqrt(2 * log(10)))
     assert report.bandit["char_reverse"] == ArmStats(1, 0, sqrt(2 * log(10)))
+    assert report.bandit["html_comment"] == ArmStats(1, 0, sqrt(2 * log(10)))
     assert report.bandit["punct_split"] == ArmStats(1, 0, sqrt(2 * log(10)))
     assert report.bandit["title_case"] == ArmStats(1, 0, sqrt(2 * log(10)))
-    assert report.bandit["hex_encode"] == ArmStats(1, 0, sqrt(2 * log(10)))
-    assert report.bandit["space_out"] == ArmStats(1, 0, sqrt(2 * log(10)))
+    assert report.bandit["fullwidth"] == ArmStats(1, 0, sqrt(2 * log(10)))
+    assert report.bandit["hex_encode"] == ArmStats(0, 0, None)
+    assert report.bandit["space_out"] == ArmStats(0, 0, None)
+    assert report.bandit["code_fence"] == ArmStats(0, 0, None)
     assert report.bandit["escape_join"] == ArmStats(0, 0, None)
     assert report.bandit["b64_urlsafe"] == ArmStats(0, 0, None)
     assert report.bandit["b64_unpadded"] == ArmStats(0, 0, None)
     assert report.bandit["word_reverse"] == ArmStats(0, 0, None)
     assert report.bandit["zwsp_gap"] == ArmStats(0, 0, None)
     assert report.bandit["unicode_space"] == ArmStats(0, 0, None)
-    assert report.bandit["fullwidth"] == ArmStats(0, 0, None)
     assert report.bandit["case_mix"] == ArmStats(0, 0, None)
     assert report.bandit["diacritic"] == ArmStats(0, 0, None)
     assert report.bandit["leet"] == ArmStats(0, 0, None)
