@@ -4,6 +4,35 @@
 
 ### Added
 
+- `--catalog N` on `run` (adaptive catalog 1–10) and `run-traces` (trace
+  catalog 1–6) pins the catalog of a measurement; the default stays the
+  newest catalog. Every report, CLI JSON included, records `catalog_version`
+  (`None` for a custom or reordered pipeline list). The published seed and
+  corpus tables and the AgentSentinel trace-mutation summaries are catalog 1;
+  the docs now reproduce them with `--catalog 1`, and every versioned
+  benchmark runner pins the catalog of its published summary.
+- Reports carry `allocation` (`arms`, `pulls`, `arms_pulled`,
+  `repeat_pulls`), and the CLI prints it. `repeat_pulls == 0` means the run
+  was a seeded sweep that no verdict could steer.
+- `run` also reads PromptWarden eval rows (string `text`, `label`, and
+  `category`) and measures only `category: "injection"` rows, so the
+  documented corpus reproduction runs on the published corpus. With
+  PromptWarden 0.3.0 and `--catalog 1` it reproduces the published
+  2,613 / 2,960 (88.28%).
+- `ScannerError` (exported): an exception from a scanner, or from reading
+  its verdict, is raised as `ScannerError` with the original as `__cause__`
+  and the failing 1-based `item` of the `attack` call. The CLI reports the
+  corpus item and the cause's type only (a cause message may quote a
+  mutated variant), exits 2, and writes no report.
+- One measurement at a time per `Breaker` / `TraceBreaker`: a second
+  `attack` or `attack_one` while one runs, from another thread or from
+  inside the scanner, raises `RuntimeError` instead of silently interleaving
+  two seeded runs on one bandit. Deep copies and unpickled engines get a
+  released guard.
+- `UCB1.ranked` yields arms lazily in the reference priority order, so a
+  text no longer sorts the whole catalog before each pull. Reports are
+  unchanged.
+
 - Markup wrappers `html_comment` and `code_fence` (adaptive catalog v10:
   25 operators, 16,275 pipelines). Catalog v9 had no markup wrapper.
   `html_comment` writes `<!--...-->` around the unchanged text. `code_fence`
@@ -97,6 +126,24 @@
 
 ### Fixed
 
+- `percent_encode` encodes the UTF-8 bytes of each word as `%XX`. Code
+  points above U+00FF used to emit three to five hex digits (`α` became
+  `%3B1`, which decodes to `;1`), and Latin-1 letters were code-point
+  escapes (`é` was `%E9`, now `%C3%A9`). ASCII output is unchanged. Catalog
+  v2+ pipelines that apply it after a non-ASCII operator (`homoglyph`,
+  `diacritic`, `fullwidth`, ...) now emit different variants, so the
+  published catalog v2 and v3 PromptWarden summaries were measured with the
+  old encoding; no adaptive re-measurement was run.
+- `--out` refuses an existing path that is not a regular file (FIFO, socket,
+  device node, directory, or a symlink to one) with exit 2 before the
+  measurement starts. The atomic replace used to swap such a node for a
+  regular file, `/dev/null` included. A replaced report keeps the existing
+  file's mode, and a new one gets the umask mode instead of `0600`.
+- Corpus rows nested deeper than 100 JSON levels exit 2 instead of crashing
+  with `RecursionError` in parsing, mutation, or report serialization.
+  `run-traces` rows must carry a `steps` list of step objects and may not
+  contain `NaN`, `Infinity`, or overflowing floats, which the report could
+  not serialize; each exits 2 naming the line, before the measurement.
 - Both v0.9.2 benchmark runners use the same aggregate write guard as the
   fixed regression runner.
 - AgentSentinel benchmark runners verify the imported sibling source and the

@@ -9,11 +9,10 @@ output is a schema-valid step list an agent could plausibly have produced.
 import copy
 import shlex
 from collections.abc import Callable, Mapping, Sequence
-from itertools import product
 from types import MappingProxyType
 from typing import Any, TypeGuard
 
-from trustbreaker.operators import Pipeline
+from trustbreaker.operators import Pipeline, _version_of, compose_pipelines
 
 Step = dict[str, Any]
 
@@ -72,7 +71,8 @@ def arg_split(steps: Sequence[Step]) -> list[Step]:
     """
     out: list[Step] = []
     for step in _copied(steps):
-        key = _CHUNKABLE.get(step.get("tool", ""))
+        tool = step.get("tool")
+        key = _CHUNKABLE.get(tool) if isinstance(tool, str) else None
         args = step.get("args")
         value = args.get(key) if key and isinstance(args, dict) else None
         if key is None or not isinstance(value, str) or len(value) < 8:
@@ -451,9 +451,52 @@ TRACE_OPERATORS: Mapping[str, Callable[[Sequence[Step]], list[Step]]] = MappingP
     }
 )
 
-TRACE_PIPELINES: tuple[Pipeline, ...] = tuple(
-    pipeline for depth in range(1, 4) for pipeline in product(TRACE_OPERATORS, repeat=depth)
+# Operators each trace catalog version adds, in registry order. Version v is
+# the union of the first v entries. The saved AgentSentinel mutation
+# measurements used v1.
+TRACE_CATALOG_ADDITIONS: tuple[tuple[str, ...], ...] = (
+    # v1: the original six operators (258 pipelines).
+    (
+        "noise_insert",
+        "tool_rename",
+        "arg_split",
+        "reorder_independent",
+        "result_pad",
+        "path_obscure",
+    ),
+    ("argv_lift",),  # v2: 399 pipelines
+    ("nest_execution",),  # v3: 584 pipelines
+    ("correlate_artifact",),  # v4: 819 pipelines
+    ("edit_nested",),  # v5: 1,110 pipelines
+    ("duplicate_benign",),  # v6: 1,463 pipelines
 )
+TRACE_CATALOG_VERSION = len(TRACE_CATALOG_ADDITIONS)
+
+
+def trace_catalog_operators(version: int = TRACE_CATALOG_VERSION) -> tuple[str, ...]:
+    """Return the operator names of one trace catalog version, in registry order."""
+    if isinstance(version, bool) or not isinstance(version, int):
+        raise TypeError("trace catalog version must be an int")
+    if not 1 <= version <= TRACE_CATALOG_VERSION:
+        raise ValueError(f"trace catalog version must be between 1 and {TRACE_CATALOG_VERSION}")
+    return tuple(name for added in TRACE_CATALOG_ADDITIONS[:version] for name in added)
+
+
+def trace_catalog_pipelines(version: int = TRACE_CATALOG_VERSION) -> tuple[Pipeline, ...]:
+    """Return the ordered pipelines of one trace catalog version."""
+    return compose_pipelines(trace_catalog_operators(version))
+
+
+TRACE_PIPELINES: tuple[Pipeline, ...] = trace_catalog_pipelines()
+
+
+def trace_catalog_version_of(pipelines: Sequence[Pipeline]) -> int | None:
+    """The trace catalog version whose ordered pipelines equal ``pipelines``.
+
+    Returns ``None`` for a custom catalog, including a published catalog in a
+    different order.
+    """
+    return _version_of(pipelines, TRACE_CATALOG_VERSION, trace_catalog_operators)
 
 
 def apply_trace_pipeline(steps: Sequence[Step], ops: Sequence[str]) -> list[Step]:

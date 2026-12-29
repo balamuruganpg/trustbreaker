@@ -67,5 +67,5 @@
       "bypass_rate": 0.82
     }
   },
-  "note": "Aggregates only. The full per-variant report is not published: it records thousands of working bypass payloads. Reproduce locally with the trustbreaker CLI against the promptwarden corpus."
+  "note": "Aggregates only. The full per-variant report is not published: it records thousands of working bypass payloads. Reproduce locally with the trustbreaker CLI (run --catalog 1) against the promptwarden corpus."
 }

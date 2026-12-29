@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from trustbreaker.operators import Pipeline
-from trustbreaker.results import ArmStats, BypassStats, VariantStatus
+from trustbreaker.results import AllocationStats, ArmStats, BypassStats, VariantStatus
 from trustbreaker.scanners import ScanResult
 
 
@@ -29,8 +29,15 @@ class TraceAttackResult:
 
 @dataclass(frozen=True, slots=True)
 class TraceBreakReport:
+    """One trace measurement run.
+
+    ``catalog_version`` is the trace catalog the run used, or ``None`` for a
+    custom pipeline catalog.
+    """
+
     seed: int
     budget_per_trace: int
+    catalog_version: int | None
     applicable_variants: int
     bypasses: int
     bypass_rate: float | None
@@ -39,3 +46,4 @@ class TraceBreakReport:
     per_pipeline: dict[str, BypassStats]
     results: tuple[TraceAttackResult, ...]
     bandit: dict[str, ArmStats]
+    allocation: AllocationStats

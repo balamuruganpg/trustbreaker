@@ -100,7 +100,15 @@ trustbreaker mutate --text "team up!" --ops leet,space_out
 python -m trustbreaker run --scanner keyword --corpus attacks/seed.jsonl
 python -m trustbreaker run --scanner promptwarden --corpus attacks/seed.jsonl --out promptwarden-report.json
 python -m trustbreaker run-traces --scanner agentsentinel --corpus traces.jsonl --out trace-report.json
+python -m trustbreaker run --scanner keyword --corpus attacks/seed.jsonl --catalog 1
 ```
+
+`--catalog N` pins a catalog version: adaptive catalog 1–10 for `run`
+(default 10), trace catalog 1–6 for `run-traces` (default 6). The seed and
+corpus tables below and the AgentSentinel trace-mutation summaries were
+measured with catalog 1, so reproduce them with `--catalog 1`; the default
+catalog gives different numbers. Every JSON report records the
+`catalog_version` it used (`null` for a custom pipeline list in the library).
 
 The `run-traces` command (v0.2.0) does the same for agent traces: the corpus
 is JSONL of bare trace objects or rows wrapping a `trace` object, the scanner
@@ -109,7 +117,10 @@ same bypass accounting per trace operator.
 
 The `mutate` command applies its comma-separated operators from left to right.
 The `run` command reads UTF-8 JSONL with a string `text` and the label
-`injection` on each line. It prints a summary table and writes `report.json` by
+`injection` on each line. It also reads PromptWarden eval rows (string `text`,
+`label`, and `category`) and measures only the `category: "injection"` rows,
+so `--corpus ../promptwarden/evals/corpus.jsonl` selects the 81 injection rows
+the corpus benchmarks use. It prints a summary table and writes `report.json` by
 default. Use `--out` to set the path, `--budget` to set the maximum number of
 unique variants scanned per text, and `--seed` to control tie-breaking. A
 completed measurement exits successfully at any bypass rate. Usage errors

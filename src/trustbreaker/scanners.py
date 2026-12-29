@@ -30,6 +30,20 @@ def _bind_sibling_scanner(package: str, source: Path, expected_version: str) -> 
     return expected_version
 
 
+class ScannerError(RuntimeError):
+    """The scanner under measurement raised instead of returning a verdict.
+
+    The engines wrap any exception from a scanner, or from reading its
+    verdict, in this error with the original as ``__cause__``. ``item`` is the
+    1-based position of the input in the ``attack`` call that failed, or
+    ``None`` from ``attack_one``.
+    """
+
+    def __init__(self, message: str, item: int | None = None) -> None:
+        super().__init__(message)
+        self.item = item
+
+
 class ScanLike(Protocol):
     @property
     def flagged(self) -> bool: ...

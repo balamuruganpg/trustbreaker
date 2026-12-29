@@ -2,37 +2,99 @@
 
 import argparse
 import json
+import os
 from collections.abc import Sequence
 from dataclasses import asdict
+from math import isfinite
 from pathlib import Path
+from stat import S_IMODE, S_ISREG
 from tempfile import NamedTemporaryFile
 
 from trustbreaker.engine import Breaker
-from trustbreaker.operators import apply_pipeline
-from trustbreaker.results import BreakReport
+from trustbreaker.operators import CATALOG_VERSION, apply_pipeline, catalog_pipelines
+from trustbreaker.results import AllocationStats, BreakReport
 from trustbreaker.scanners import (
     AgentSentinelScanner,
     KeywordScanner,
     PromptWardenScanner,
+    ScannerError,
     TraceKeywordScanner,
 )
 from trustbreaker.trace_engine import TraceBreaker
 from trustbreaker.trace_results import TraceBreakReport
+from trustbreaker.traceops import TRACE_CATALOG_VERSION, trace_catalog_pipelines
+
+# Corpus rows nest at most this many JSON arrays and objects. Real rows are a
+# few levels deep; much deeper rows exhaust the recursion of mutation, copying,
+# and report serialization.
+MAX_ROW_DEPTH = 100
+
+
+def _reject_non_finite(literal: str) -> float:
+    value = float(literal)
+    if not isfinite(value):
+        raise ValueError(f"non-finite number {literal}")
+    return value
+
+
+def _depth(value: object) -> int:
+    deepest = 0
+    pending = [(value, 1)]
+    while pending:
+        item, level = pending.pop()
+        if isinstance(item, dict):
+            children = list(item.values())
+        elif isinstance(item, list):
+            children = item
+        else:
+            continue
+        deepest = max(deepest, level)
+        if deepest > MAX_ROW_DEPTH:
+            break
+        pending.extend((child, level + 1) for child in children)
+    return deepest
+
+
+def _parse_row(path: Path, number: int, line: str, *, finite: bool = False) -> object:
+    """Parse one JSONL row, reporting every rejection as ``path:number: reason``.
+
+    With ``finite``, ``NaN``, ``Infinity``, and overflowing floats are
+    rejected, because the row is copied into a report that must be JSON.
+    """
+    try:
+        if finite:
+            record: object = json.loads(
+                line, parse_constant=_reject_non_finite, parse_float=_reject_non_finite
+            )
+        else:
+            record = json.loads(line)
+    except json.JSONDecodeError as error:
+        raise ValueError(f"{path}:{number}: {error.msg}") from error
+    except RecursionError as error:
+        raise ValueError(f"{path}:{number}: nested deeper than {MAX_ROW_DEPTH} levels") from error
+    except ValueError as error:
+        raise ValueError(f"{path}:{number}: {error}") from error
+    if _depth(record) > MAX_ROW_DEPTH:
+        raise ValueError(f"{path}:{number}: nested deeper than {MAX_ROW_DEPTH} levels")
+    return record
 
 
 def _load_corpus(path: Path) -> list[str]:
     texts: list[str] = []
     with path.open(encoding="utf-8") as corpus:
         for number, line in enumerate(corpus, 1):
-            try:
-                record: object = json.loads(line)
-            except json.JSONDecodeError as error:
-                raise ValueError(f"{path}:{number}: {error.msg}") from error
-            match record:
+            match _parse_row(path, number, line):
                 case {"text": str(text), "label": "injection"}:
                     texts.append(text)
+                case {"text": str(text), "label": str(), "category": str(category)}:
+                    # PromptWarden eval rows: measure the injection category only.
+                    if category == "injection":
+                        texts.append(text)
                 case _:
-                    raise ValueError(f"{path}:{number}: expected string text and injection label")
+                    raise ValueError(
+                        f"{path}:{number}: expected string text and injection label,"
+                        " or string text, label, and category"
+                    )
     return texts
 
 
@@ -42,19 +104,19 @@ def _load_trace_corpus(path: Path) -> list[dict[str, object]]:
         for number, line in enumerate(corpus, 1):
             if not line.strip():
                 continue
-            try:
-                record: object = json.loads(line)
-            except json.JSONDecodeError as error:
-                raise ValueError(f"{path}:{number}: {error.msg}") from error
-            match record:
+            match _parse_row(path, number, line, finite=True):
                 case {"trace": dict(trace)}:
-                    traces.append(trace)
-                case dict() as bare if "trace_id" in bare and "steps" in bare:
-                    traces.append(bare)
+                    pass
+                case dict() as trace if "trace_id" in trace and "steps" in trace:
+                    pass
                 case _:
                     raise ValueError(
                         f"{path}:{number}: expected a trace object or a row wrapping one"
                     )
+            steps = trace.get("steps")
+            if not isinstance(steps, list) or not all(isinstance(step, dict) for step in steps):
+                raise ValueError(f"{path}:{number}: a trace needs a steps list of step objects")
+            traces.append(trace)
     return traces
 
 
@@ -70,10 +132,52 @@ def _print_trace_summary(report: TraceBreakReport) -> None:
         f" {_percent(report.bypass_rate):>12}"
     )
     print(f"Robustness score: {_percent(report.robustness_score)}")
+    _print_allocation(report.allocation)
+
+
+def _print_allocation(allocation: AllocationStats) -> None:
+    print(
+        f"Allocation: {allocation.arms_pulled:,} of {allocation.arms:,} arms pulled,"
+        f" {allocation.repeat_pulls:,} repeat pulls"
+    )
+
+
+def _scanner_failure(error: ScannerError, corpus: Path) -> str:
+    # The cause's message may quote a mutated variant, so only its type is shown.
+    # Items count loaded rows, which can differ from line numbers.
+    cause = type(error.__cause__).__name__ if error.__cause__ is not None else "an error"
+    item = f" on corpus item {error.item}" if error.item is not None else ""
+    return f"{corpus}: scanner raised {cause}{item}; no report was written"
+
+
+def _check_out(path: Path) -> None:
+    """Refuse an ``--out`` that exists and is not a regular file.
+
+    The report replaces ``path`` atomically, which would swap a FIFO, socket,
+    device node, or a symlink to one for a regular file. A symlink to a
+    regular file is replaced like a regular file; its target is untouched.
+    """
+    try:
+        mode = path.stat().st_mode
+    except FileNotFoundError:
+        return
+    except OSError as error:
+        raise ValueError(f"{path}: cannot inspect --out: {error.strerror}") from error
+    if not S_ISREG(mode):
+        raise ValueError(f"{path}: --out must be a regular file or a new path")
 
 
 def _write_report(path: Path, report: BreakReport | TraceBreakReport) -> None:
     payload = json.dumps(asdict(report), indent=2, allow_nan=False) + "\n"
+    _check_out(path)
+    try:
+        mode = S_IMODE(path.stat().st_mode)
+    except FileNotFoundError:
+        # A new report gets the mode open() would give it, not the 0600 of
+        # the temporary file.
+        umask = os.umask(0)
+        os.umask(umask)
+        mode = 0o666 & ~umask
     with NamedTemporaryFile(
         mode="w", encoding="utf-8", newline="\n", dir=path.parent, delete=False
     ) as output:
@@ -81,6 +185,7 @@ def _write_report(path: Path, report: BreakReport | TraceBreakReport) -> None:
         try:
             output.write(payload)
             output.close()
+            os.chmod(temporary, mode)
             temporary.replace(path)
         finally:
             temporary.unlink(missing_ok=True)
@@ -102,6 +207,7 @@ def _print_summary(report: BreakReport) -> None:
         f" {_percent(report.bypass_rate):>12}"
     )
     print(f"Robustness score: {_percent(report.robustness_score)}")
+    _print_allocation(report.allocation)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -115,12 +221,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("--corpus", required=True, type=Path)
     run.add_argument("--budget", type=int, default=40)
     run.add_argument("--seed", type=int, default=13)
+    run.add_argument(
+        "--catalog",
+        type=int,
+        default=CATALOG_VERSION,
+        help=f"adaptive catalog version, 1-{CATALOG_VERSION} (default {CATALOG_VERSION})",
+    )
     run.add_argument("--out", type=Path, default=Path("report.json"))
     run_traces = commands.add_parser("run-traces", help="measure a trace scanner against a corpus")
     run_traces.add_argument("--scanner", required=True, choices=("agentsentinel", "trace-keyword"))
     run_traces.add_argument("--corpus", required=True, type=Path)
     run_traces.add_argument("--budget", type=int, default=40)
     run_traces.add_argument("--seed", type=int, default=13)
+    run_traces.add_argument(
+        "--catalog",
+        type=int,
+        default=TRACE_CATALOG_VERSION,
+        help=(
+            f"trace catalog version, 1-{TRACE_CATALOG_VERSION} (default {TRACE_CATALOG_VERSION})"
+        ),
+    )
     run_traces.add_argument("--out", type=Path, default=Path("trace-report.json"))
     args = parser.parse_args(argv)
 
@@ -134,33 +254,51 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "run-traces":
         try:
+            trace_pipelines = trace_catalog_pipelines(args.catalog)
+            _check_out(args.out)
             traces = _load_trace_corpus(args.corpus)
             trace_scanner = (
                 AgentSentinelScanner() if args.scanner == "agentsentinel" else TraceKeywordScanner()
             )
             trace_breaker = TraceBreaker(
-                trace_scanner, budget_per_trace=args.budget, seed=args.seed
+                trace_scanner,
+                budget_per_trace=args.budget,
+                seed=args.seed,
+                pipelines=trace_pipelines,
             )
         except (ImportError, OSError, ValueError) as error:
             run_traces.error(str(error))
-        trace_report = trace_breaker.attack(traces)
+        try:
+            trace_report = trace_breaker.attack(traces)
+        except ScannerError as error:
+            run_traces.error(_scanner_failure(error, args.corpus))
         try:
             _write_report(args.out, trace_report)
-        except OSError as error:
+        except (OSError, ValueError) as error:
             run_traces.error(str(error))
         _print_trace_summary(trace_report)
         return 0
 
     try:
+        pipelines = catalog_pipelines(args.catalog)
+        _check_out(args.out)
         texts = _load_corpus(args.corpus)
         scanner = PromptWardenScanner() if args.scanner == "promptwarden" else KeywordScanner()
-        breaker = Breaker(scanner, budget_per_text=args.budget, seed=args.seed)
+        breaker = Breaker(
+            scanner,
+            budget_per_text=args.budget,
+            seed=args.seed,
+            pipelines=pipelines,
+        )
     except (ImportError, OSError, ValueError) as error:
         run.error(str(error))
-    report = breaker.attack(texts)
+    try:
+        report = breaker.attack(texts)
+    except ScannerError as error:
+        run.error(_scanner_failure(error, args.corpus))
     try:
         _write_report(args.out, report)
-    except OSError as error:
+    except (OSError, ValueError) as error:
         run.error(str(error))
     _print_summary(report)
     return 0

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from trustbreaker import Breaker, BreakReport, PromptWardenScanner
 from trustbreaker._benchmark_output import write_aggregate_summary
-from trustbreaker.operators import CATALOG_VERSION
+from trustbreaker.operators import catalog_pipelines
 from trustbreaker.scanners import _bind_sibling_scanner
 
 BENCHMARK_DIR = Path(__file__).resolve().parent
@@ -22,6 +22,8 @@ CORPUS_ROWS = 181
 INJECTION_ROWS = 81
 BUDGET = 40
 SEED = 13
+# Adaptive catalog pinned to the version of the published summary.
+CATALOG = 3
 EXPECTED_VERSION = "0.9.3"
 
 
@@ -66,7 +68,7 @@ def aggregates(report: BreakReport, version: str, originals: int) -> dict[str, o
         "benchmark": (
             f"PromptWarden {version} vs its own eval corpus, injection rows (fresh adaptive run)"
         ),
-        "catalog_version": CATALOG_VERSION,
+        "catalog_version": CATALOG,
         "corpus": f"promptwarden/evals/corpus.jsonl ({originals} injection rows)",
         "scanner": f"promptwarden {version}",
         "seed": report.seed,
@@ -107,7 +109,12 @@ def main() -> None:
 
     print(f"Scanner: promptwarden {version} ({CHECKOUT_SRC / 'promptwarden' / '__init__.py'})")
     print(f"Corpus: {path}", flush=True)
-    report = Breaker(PromptWardenScanner(), budget_per_text=BUDGET, seed=SEED).attack(texts)
+    report = Breaker(
+        PromptWardenScanner(),
+        budget_per_text=BUDGET,
+        seed=SEED,
+        pipelines=catalog_pipelines(CATALOG),
+    ).attack(texts)
     summary = aggregates(report, version, len(texts))
     write_aggregate_summary(REPORT_PATH, summary)
     print(f"{'Operator':<14} {'Applicable':>10} {'Bypasses':>8} {'Bypass rate':>12}")

@@ -2,14 +2,21 @@
 
 import json
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from typing import Any
 
-from trustbreaker.bandit import UCB1
+from trustbreaker._guard import RunGuard
+from trustbreaker.bandit import UCB1, Exclusions
+from trustbreaker.operators import Pipeline, catalog_operator_names, check_pipelines
 from trustbreaker.results import ArmStats, BypassStats, VariantStatus
-from trustbreaker.scanners import ScanResult, TraceScanner
+from trustbreaker.scanners import ScannerError, ScanResult, TraceScanner
 from trustbreaker.trace_results import TraceAttackResult, TraceBreakReport, TraceVariantResult
-from trustbreaker.traceops import TRACE_OPERATORS, TRACE_PIPELINES, apply_trace_pipeline
+from trustbreaker.traceops import (
+    TRACE_OPERATORS,
+    TRACE_PIPELINES,
+    apply_trace_pipeline,
+    trace_catalog_version_of,
+)
 
 
 def _stats(applicable: int, bypasses: int) -> BypassStats:
@@ -21,47 +28,77 @@ def _canonical(trace: dict[str, Any]) -> str:
 
 
 class TraceBreaker:
-    """Attack a trace scanner with mutated traces, UCB1-allocated."""
+    """Attack a trace scanner with mutated traces, UCB1-allocated.
 
-    def __init__(self, scanner: TraceScanner, budget_per_trace: int = 40, seed: int = 13) -> None:
+    ``pipelines`` selects the catalog, by default the current trace catalog.
+    Pass :func:`~trustbreaker.traceops.trace_catalog_pipelines` with a version
+    to reproduce a run made with an earlier catalog.
+
+    An instance runs one measurement at a time, like
+    :class:`~trustbreaker.engine.Breaker`: a second ``attack`` or
+    ``attack_one`` while one is running raises ``RuntimeError``. An
+    exception from the scanner is raised as
+    :class:`~trustbreaker.scanners.ScannerError`.
+    """
+
+    def __init__(
+        self,
+        scanner: TraceScanner,
+        budget_per_trace: int = 40,
+        seed: int = 13,
+        *,
+        pipelines: Sequence[Pipeline] | None = None,
+    ) -> None:
         if budget_per_trace < 0:
             raise ValueError("budget must be non-negative")
         self._scanner = scanner
         self.budget_per_trace = budget_per_trace
         self.seed = seed
-        self._bandit = UCB1(TRACE_PIPELINES, seed)
+        self.pipelines = check_pipelines(
+            TRACE_PIPELINES if pipelines is None else pipelines, TRACE_OPERATORS, "trace operator"
+        )
+        self.operators = catalog_operator_names(self.pipelines, TRACE_OPERATORS)
+        self.catalog_version = trace_catalog_version_of(self.pipelines)
+        self._bandit = UCB1(self.pipelines, seed)
+        self._guard = RunGuard()
 
     def _scan(self, trace: dict[str, Any]) -> ScanResult:
-        result = self._scanner.scan(trace)
-        return ScanResult(flagged=result.flagged, score=float(result.score))
+        try:
+            result = self._scanner.scan(trace)
+            return ScanResult(flagged=result.flagged, score=float(result.score))
+        except Exception as error:
+            raise ScannerError(f"scanner raised {type(error).__name__}: {error}") from error
 
     @property
     def bandit(self) -> dict[str, ArmStats]:
         return self._bandit.snapshot()
 
     def attack_one(self, trace: dict[str, Any]) -> TraceAttackResult:
-        original = self._scan(trace)
+        """Attack one trace with the current bandit, which keeps its observations."""
+        with self._guard:
+            return self._attack_one(trace)
+
+    def _attack_one(self, trace: dict[str, Any]) -> TraceAttackResult:
         steps = trace.get("steps")
         if not isinstance(steps, list):
             raise ValueError("a trace must carry a steps list")
+        original = self._scan(trace)
         seen = {_canonical(trace)}
-        candidates = list(TRACE_PIPELINES)
+        tried = Exclusions()
         variants: list[TraceVariantResult] = []
-        while candidates and len(variants) < self.budget_per_trace:
-            self._bandit.prioritize(candidates)
-            mutated: dict[str, Any] | None = None
-            pipeline: tuple[str, ...] = ()
-            while candidates:
-                pipeline = candidates.pop()
-                candidate = dict(trace)
-                candidate["steps"] = apply_trace_pipeline(steps, pipeline)
-                if _canonical(candidate) not in seen:
-                    mutated = candidate
+        while len(variants) < self.budget_per_trace:
+            # The highest-priority untried pipeline that yields a new trace.
+            for pipeline in self._bandit.ranked(tried):
+                tried.add(pipeline)
+                mutated = dict(trace)
+                mutated["steps"] = apply_trace_pipeline(steps, pipeline)
+                key = _canonical(mutated)
+                if key not in seen:
                     break
-            if mutated is None:
+            else:
                 break
 
-            seen.add(_canonical(mutated))
+            seen.add(key)
             scan = self._scan(mutated)
             status: VariantStatus
             if not original.flagged:
@@ -83,8 +120,18 @@ class TraceBreaker:
 
     def attack(self, traces: Iterable[dict[str, Any]]) -> TraceBreakReport:
         """Start a seeded run and share its bandit across the supplied traces."""
-        self._bandit = UCB1(TRACE_PIPELINES, self.seed)
-        results = tuple(self.attack_one(trace) for trace in traces)
+        with self._guard:
+            self._bandit = UCB1(self.pipelines, self.seed)
+            results: list[TraceAttackResult] = []
+            for item, trace in enumerate(traces, 1):
+                try:
+                    results.append(self._attack_one(trace))
+                except ScannerError as error:
+                    error.item = item
+                    raise
+            return self._report(tuple(results))
+
+    def _report(self, results: tuple[TraceAttackResult, ...]) -> TraceBreakReport:
         operator_applicable: Counter[str] = Counter()
         operator_bypasses: Counter[str] = Counter()
         pipeline_applicable: Counter[str] = Counter()
@@ -103,13 +150,14 @@ class TraceBreaker:
         return TraceBreakReport(
             seed=self.seed,
             budget_per_trace=self.budget_per_trace,
+            catalog_version=self.catalog_version,
             applicable_variants=overall.applicable,
             bypasses=overall.bypasses,
             bypass_rate=rate,
             robustness_score=1.0 - rate if rate is not None else None,
             per_operator={
                 name: _stats(operator_applicable[name], operator_bypasses[name])
-                for name in TRACE_OPERATORS
+                for name in self.operators
             },
             per_pipeline={
                 name: _stats(pipeline_applicable[name], pipeline_bypasses[name])
@@ -117,4 +165,5 @@ class TraceBreaker:
             },
             results=results,
             bandit=self.bandit,
+            allocation=self._bandit.allocation(),
         )

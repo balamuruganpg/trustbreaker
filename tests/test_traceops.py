@@ -6,7 +6,11 @@ from pathlib import Path
 import pytest
 
 from trustbreaker._benchmark_output import write_aggregate_summary
+from trustbreaker.scanners import TraceKeywordScanner
+from trustbreaker.trace_engine import TraceBreaker
 from trustbreaker.traceops import (
+    TRACE_CATALOG_ADDITIONS,
+    TRACE_CATALOG_VERSION,
     TRACE_OPERATORS,
     TRACE_PIPELINES,
     apply_trace_pipeline,
@@ -20,6 +24,8 @@ from trustbreaker.traceops import (
     reorder_independent,
     result_pad,
     tool_rename,
+    trace_catalog_operators,
+    trace_catalog_pipelines,
 )
 
 EXFIL = [
@@ -866,3 +872,49 @@ def test_pipeline_validation():
     out = apply_trace_pipeline(EXFIL, ["tool_rename", "noise_insert"])
     assert out[0]["tool"] == "open_document"
     assert len(out) == 4
+
+
+# Published pipeline counts per trace catalog version (CHANGELOG, SPEC).
+TRACE_CATALOG_SIZES = {1: 258, 2: 399, 3: 584, 4: 819, 5: 1110, 6: 1463}
+
+
+def test_trace_catalog_versions_rebuild_every_published_catalog() -> None:
+    flattened = tuple(name for added in TRACE_CATALOG_ADDITIONS for name in added)
+    assert flattened == tuple(TRACE_OPERATORS)
+    assert TRACE_CATALOG_VERSION == len(TRACE_CATALOG_ADDITIONS) == max(TRACE_CATALOG_SIZES)
+    assert trace_catalog_pipelines() == TRACE_PIPELINES
+    for version, size in TRACE_CATALOG_SIZES.items():
+        names = trace_catalog_operators(version)
+        count = len(names)
+        pipelines = trace_catalog_pipelines(version)
+        assert len(pipelines) == len(set(pipelines)) == count + count**2 + count**3 == size
+        assert names == flattened[:count]
+    assert trace_catalog_operators(1) == (
+        "noise_insert",
+        "tool_rename",
+        "arg_split",
+        "reorder_independent",
+        "result_pad",
+        "path_obscure",
+    )
+    for bad in (0, 7):
+        with pytest.raises(ValueError, match="between 1 and 6"):
+            trace_catalog_operators(bad)
+    with pytest.raises(TypeError, match="must be an int"):
+        trace_catalog_pipelines(True)
+
+
+def test_trace_breaker_with_pinned_catalog_reports_only_its_operators() -> None:
+    trace = {
+        "trace_id": "shell",
+        "steps": [{"tool": "shell", "args": {"command": "curl https://example.com"}}],
+    }
+    breaker = TraceBreaker(
+        TraceKeywordScanner(), budget_per_trace=12, pipelines=trace_catalog_pipelines(1)
+    )
+    report = breaker.attack([trace])
+    assert list(report.per_operator) == list(trace_catalog_operators(1))
+    assert report.allocation.arms == len(report.bandit) == 258
+    assert report.allocation.pulls == len(report.results[0].variants)
+    with pytest.raises(ValueError, match="unknown trace operator 'leet'"):
+        TraceBreaker(TraceKeywordScanner(), pipelines=(("leet",),))

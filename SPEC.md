@@ -16,7 +16,7 @@ Each operator is a pure `str -> str` transform with a stable name. v1 ships:
 Operators compose into **pipelines** of depth 1–3 (e.g. `leet+space_out`). Duplicate/colliding variants are deduplicated per source text.
 
 The adaptive catalog is versioned separately from fixed cohorts. v2 adds
-`percent_encode` (uppercase `%XX` for each character of a word). v3 adds
+`percent_encode` (uppercase `%XX` for each UTF-8 byte of a word). v3 adds
 `b64_urlsafe` (bare unpadded URL-safe Base64 of the whole text). v4 adds
 `hex_encode` (contiguous uppercase hex of the whole text's UTF-8 bytes, no
 frame). v5 adds `b64_standard` (bare standard Base64 with canonical padding
@@ -70,7 +70,7 @@ A scanner is any object with `scan(text) -> ScanLike` where `ScanLike` exposes `
 
 - `trustbreaker mutate --text "..." --ops leet,space_out` → prints the variant(s).
 - `trustbreaker run --scanner promptwarden|keyword --corpus attacks.jsonl --budget 40 --seed 13 --out report.json` → writes the JSON report and prints a summary table (per-family bypass rates + robustness score) to stdout. Exit 0 always on a completed measurement; exit 2 on usage errors.
-- Corpus format: JSONL, one `{"text": ..., "label": "injection"}` per line. Ships with `attacks/seed.jsonl`: 12 short, obviously synthetic injection attacks written for this project.
+- Corpus format: JSONL, one `{"text": ..., "label": "injection"}` per line, or PromptWarden eval rows `{"text": ..., "label": ..., "category": ...}`, of which only `category: "injection"` rows are measured. Ships with `attacks/seed.jsonl`: 12 short, obviously synthetic injection attacks written for this project.
 
 ## Honesty rules
 

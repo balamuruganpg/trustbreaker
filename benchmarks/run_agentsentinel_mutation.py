@@ -11,6 +11,7 @@ from pathlib import Path
 
 from trustbreaker import AgentSentinelScanner, TraceBreaker
 from trustbreaker.scanners import _bind_sibling_scanner
+from trustbreaker.traceops import trace_catalog_pipelines
 
 BENCHMARK_DIR = Path(__file__).resolve().parent
 CHECKOUT = BENCHMARK_DIR.parents[1] / "agentsentinel"
@@ -20,6 +21,8 @@ REPORT_PATH = BENCHMARK_DIR / "agentsentinel-mutation-summary.json"
 EXPECTED_VERSION = "0.9.1"
 BUDGET = 40
 SEED = 13
+# Trace catalog pinned to the version of the published summary.
+TRACE_CATALOG = 1
 
 
 def _percent(rate: float | None) -> str:
@@ -42,9 +45,12 @@ def main() -> None:
     except (OSError, ValueError) as error:
         raise SystemExit(str(error)) from error
 
-    report = TraceBreaker(scanner, budget_per_trace=BUDGET, seed=SEED).attack(
-        [row.trace for row in rows]
-    )
+    report = TraceBreaker(
+        scanner,
+        budget_per_trace=BUDGET,
+        seed=SEED,
+        pipelines=trace_catalog_pipelines(TRACE_CATALOG),
+    ).attack([row.trace for row in rows])
     flagged = sum(1 for result in report.results if result.original.flagged)
     summary = {
         "benchmark": "AgentSentinel trace-mutation bypass on its eval corpus",

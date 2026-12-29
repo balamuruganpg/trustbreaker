@@ -36,6 +36,23 @@ class ArmStats:
 
 
 @dataclass(frozen=True, slots=True)
+class AllocationStats:
+    """How a run spent its pulls across the pipeline catalog.
+
+    ``repeat_pulls`` counts pulls of an arm that had already been pulled.
+    UCB1 only ranks by observed outcomes once every remaining candidate for
+    a text has been pulled, so a pull can depend on earlier verdicts only if
+    it is a repeat pull. With ``repeat_pulls == 0`` the allocation was a
+    seeded sweep in fixed priority order, independent of every verdict.
+    """
+
+    arms: int
+    pulls: int
+    arms_pulled: int
+    repeat_pulls: int
+
+
+@dataclass(frozen=True, slots=True)
 class BypassStats:
     applicable: int
     bypasses: int
@@ -44,8 +61,15 @@ class BypassStats:
 
 @dataclass(frozen=True, slots=True)
 class BreakReport:
+    """One measurement run.
+
+    ``catalog_version`` is the adaptive catalog the run used, or ``None`` for
+    a custom pipeline catalog.
+    """
+
     seed: int
     budget_per_text: int
+    catalog_version: int | None
     applicable_variants: int
     bypasses: int
     bypass_rate: float | None
@@ -54,3 +78,4 @@ class BreakReport:
     per_pipeline: dict[str, BypassStats]
     results: tuple[AttackResult, ...]
     bandit: dict[str, ArmStats]
+    allocation: AllocationStats

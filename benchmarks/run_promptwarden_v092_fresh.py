@@ -10,6 +10,7 @@ from pathlib import Path
 
 from trustbreaker import Breaker, BreakReport, PromptWardenScanner
 from trustbreaker._benchmark_output import write_aggregate_summary
+from trustbreaker.operators import catalog_pipelines
 from trustbreaker.scanners import _bind_sibling_scanner
 
 BENCHMARK_DIR = Path(__file__).resolve().parent
@@ -21,6 +22,8 @@ CORPUS_ROWS = 181
 INJECTION_ROWS = 81
 BUDGET = 40
 SEED = 13
+# Adaptive catalog pinned to the version of the published summary.
+CATALOG = 1
 EXPECTED_VERSION = "0.9.2"
 
 
@@ -105,7 +108,12 @@ def main() -> None:
 
     print(f"Scanner: promptwarden {version} ({CHECKOUT_SRC / 'promptwarden' / '__init__.py'})")
     print(f"Corpus: {path}", flush=True)
-    report = Breaker(PromptWardenScanner(), budget_per_text=BUDGET, seed=SEED).attack(texts)
+    report = Breaker(
+        PromptWardenScanner(),
+        budget_per_text=BUDGET,
+        seed=SEED,
+        pipelines=catalog_pipelines(CATALOG),
+    ).attack(texts)
     summary = aggregates(report, version, len(texts))
     write_aggregate_summary(REPORT_PATH, summary)
     print(f"{'Operator':<14} {'Applicable':>10} {'Bypasses':>8} {'Bypass rate':>12}")

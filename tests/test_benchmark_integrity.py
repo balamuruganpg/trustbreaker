@@ -144,6 +144,72 @@ def test_fresh_promptwarden_notes_reference_their_versioned_runners(tmp_path: Pa
         written = json.loads(first)
         assert note in written["note"]
         assert written.keys() == published.keys()
+        # Every fresh summary predates catalog v2. The runner stays pinned to
+        # v1, so its operator rows match the published rows.
+        assert runner["CATALOG"] == 1
+        assert list(written["per_operator"]) == list(published["per_operator"])
+
+
+def test_catalog_promptwarden_runners_stay_pinned_to_their_published_catalog(
+    tmp_path: Path,
+) -> None:
+    texts = ["assembly instructions", "blue apple"]
+    artifacts = sorted(BENCHMARKS.glob("promptwarden-v*-catalog*-summary.json"))
+    assert [artifact.name for artifact in artifacts] == [
+        "promptwarden-v092-catalog2-summary.json",
+        "promptwarden-v093-catalog3-summary.json",
+    ]
+    for artifact in artifacts:
+        _, tag, catalog, _ = artifact.name.split("-")
+        runner_name = f"run_promptwarden_{tag}_{catalog}"
+        runner = _runner(runner_name)
+        published = json.loads(artifact.read_text())
+        version = published["scanner"].split()[1]
+        assert runner["EXPECTED_VERSION"] == version
+        assert runner["CATALOG"] == published["catalog_version"] == int(catalog[-1])
+        assert f"Reproduce with benchmarks/{runner_name}.py" in published["note"]
+
+        output = tmp_path / artifact.name
+        runner.update(
+            bind_sibling_checkout=lambda: version,
+            load_injection_rows=lambda: (tmp_path / "fixture.jsonl", texts),
+            PromptWardenScanner=KeywordScanner,
+            REPORT_PATH=output,
+            BUDGET=4,
+        )
+        runner["main"]()
+        written = json.loads(output.read_bytes())
+        assert written.keys() == published.keys()
+        assert written["catalog_version"] == published["catalog_version"]
+        assert list(written["per_operator"]) == list(published["per_operator"])
+
+
+@pytest.mark.parametrize(
+    ("runner_name", "artifact"),
+    [
+        ("run_agentsentinel_mutation", "agentsentinel-mutation-summary.json"),
+        ("run_agentsentinel_mutation_v092", "agentsentinel-mutation-v092-summary.json"),
+    ],
+)
+def test_agentsentinel_mutation_runners_stay_pinned_to_trace_catalog_v1(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runner_name: str, artifact: str
+) -> None:
+    published = json.loads((BENCHMARKS / artifact).read_text())
+    runner = _runner(runner_name)
+    version = runner["EXPECTED_VERSION"]
+    assert published["scanner"] == f"agentsentinel {version}"
+    assert runner["TRACE_CATALOG"] == 1
+    source = tmp_path / "agentsentinel" / "src"
+    source.mkdir(parents=True)
+    _agentsentinel(monkeypatch, source / "agentsentinel" / "__init__.py", version)
+    output = tmp_path / artifact
+    runner.update(CHECKOUT_SRC=source, REPORT_PATH=output, BUDGET=4)
+
+    runner["main"]()
+
+    written = json.loads(output.read_text())
+    assert written.keys() == published.keys()
+    assert list(written["per_operator"]) == list(published["per_operator"])
 
 
 def test_agentsentinel_mutation_completes_with_zero_applicable_variants(

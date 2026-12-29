@@ -99,7 +99,8 @@ Aggregates live in
 [promptwarden-corpus-summary.json](promptwarden-corpus-summary.json). The full
 per-variant report is deliberately **not** published: it records thousands of
 working bypass payloads. Reproduce it locally with the TrustBreaker CLI
-against the PromptWarden corpus; two runs with the same seed produce identical
+(`trustbreaker run --catalog 1`; the default catalog is newer) against the
+PromptWarden corpus; two runs with the same seed produce identical
 summaries. Originals the scanner does not flag are excluded from the bypass
 rate by design — detection (above) and evasion (here) are separate numbers.
 

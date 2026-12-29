@@ -73,5 +73,5 @@
       "bypass_rate": 0.8943850267379679
     }
   },
-  "note": "Aggregates only. Per-variant payloads are never written: a fresh adaptive run still produces working bypass text, and this file records counts and rates. Reproduce with benchmarks/run_promptwarden_v092_fresh.py; two runs with the same seed write byte-identical aggregates."
+  "note": "Aggregates only. Per-variant payloads are never written: a fresh adaptive run still produces working bypass text, and this file records counts and rates. Reproduce with benchmarks/run_promptwarden_v092_catalog2.py; two runs with the same seed write byte-identical aggregates."
 }

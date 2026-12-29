@@ -1,7 +1,7 @@
 """Pure text mutations and ordered composition."""
 
 import base64
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from itertools import product
 from types import MappingProxyType
 from unicodedata import category
@@ -121,14 +121,19 @@ def diacritic(text: str) -> str:
 
 
 def percent_encode(text: str) -> str:
-    """Percent-encode every character of each word (``%XX``, uppercase hex).
+    """Percent-encode the UTF-8 bytes of each word (``%XX``, uppercase hex).
 
-    The carrier stays word-shaped so the scanner's percent-decoding path is
-    what decides the verdict, not a structural change to the text.
+    Every byte of a word becomes exactly one ``%XX`` token, so standard UTF-8
+    percent decoding (``urllib.parse.unquote``) restores the original text.
+    ASCII words encode one token per character. A non-ASCII character
+    encodes as its two to four UTF-8 bytes: ``é`` is ``%C3%A9`` and ``α`` is
+    ``%CE%B1``. Separators stay in place, so the carrier stays word-shaped
+    and the scanner's percent-decoding path is what decides the verdict, not
+    a structural change to the text.
     """
 
     def encode(word: str) -> str:
-        return "".join(f"%{ord(char):02X}" for char in word)
+        return "".join(f"%{byte:02X}" for byte in word.encode("utf-8", errors="surrogatepass"))
 
     return _map_words(text, encode)
 
@@ -356,8 +361,11 @@ def title_case(text: str) -> str:
     A character whose requested upper or lower mapping is not one character
     stays as it is and still fills that title or lowercase role. ``ß`` at the
     start of a word stays ``ß`` and the rest of the word is lowercased.
-    ``İ`` in a lowercase role stays ``İ``. The result has the same length as
-    the source.
+    ``İ`` in a lowercase role stays ``İ``. A character whose one-character
+    uppercase form does not lowercase back to the character's own lowercase
+    form also stays in the title role: dotless ``ı``, long ``ſ``, micro sign
+    ``µ``, and final ``ς`` would otherwise come back as ``i``, ``s``, Greek
+    ``μ``, and ``σ``. The result has the same length as the source.
 
     Lowercasing every cased character whose lower mapping is one character,
     and leaving the others, restores a source in which every such character
@@ -378,7 +386,8 @@ def title_case(text: str) -> str:
                 parts.append(char)
                 continue
             if not titled:
-                parts.append(upper if len(upper) == 1 else char)
+                reversible = len(upper) == 1 and upper.lower() == lower
+                parts.append(upper if reversible else char)
                 titled = True
             else:
                 parts.append(lower if len(lower) == 1 else char)
@@ -432,18 +441,6 @@ def code_fence(text: str) -> str:
     return f"{_CODE_FENCE_OPEN}{text}{_CODE_FENCE_CLOSE}"
 
 
-# Adaptive catalog version. v1 = the original 11 operators (1,463 pipelines);
-# v2 adds percent_encode (1,884 pipelines); v3 adds b64_urlsafe (2,379
-# pipelines); v4 adds hex_encode (2,954 pipelines); v5 adds b64_standard and
-# b64_unpadded (4,368 pipelines); v6 adds quote_concat and escape_join (6,174
-# pipelines); v7 adds text_reverse (7,239 pipelines); v8 adds zwsp_gap and
-# unicode_space (9,723 pipelines); v9 adds fullwidth and title_case (12,719
-# pipelines); v10 adds html_comment and code_fence (16,275 pipelines). Fixed
-# cohorts are versioned separately and do not change when the adaptive
-# catalog does.
-CATALOG_VERSION = 10
-
-
 def synonym(text: str) -> str:
     def replace(word: str) -> str:
         replacement = _SYNONYMS.get(word.lower())
@@ -487,9 +484,118 @@ OPERATORS: Mapping[str, Callable[[str], str]] = MappingProxyType(
         "code_fence": code_fence,
     }
 )
-PIPELINES: tuple[Pipeline, ...] = tuple(
-    pipeline for depth in range(1, 4) for pipeline in product(OPERATORS, repeat=depth)
+
+
+# Operators each adaptive catalog version adds, in registry order. Version v
+# is the union of the first v entries. Fixed cohorts are versioned separately
+# and do not change when the adaptive catalog does.
+CATALOG_ADDITIONS: tuple[tuple[str, ...], ...] = (
+    # v1: the original eleven operators (1,463 pipelines).
+    (
+        "leet",
+        "space_out",
+        "zero_width",
+        "homoglyph",
+        "case_mix",
+        "punct_split",
+        "char_reverse",
+        "word_reverse",
+        "b64_wrap",
+        "diacritic",
+        "synonym",
+    ),
+    ("percent_encode",),  # v2: 1,884 pipelines
+    ("b64_urlsafe",),  # v3: 2,379 pipelines
+    ("hex_encode",),  # v4: 2,954 pipelines
+    ("b64_standard", "b64_unpadded"),  # v5: 4,368 pipelines
+    ("quote_concat", "escape_join"),  # v6: 6,174 pipelines
+    ("text_reverse",),  # v7: 7,239 pipelines
+    ("zwsp_gap", "unicode_space"),  # v8: 9,723 pipelines
+    ("fullwidth", "title_case"),  # v9: 12,719 pipelines
+    ("html_comment", "code_fence"),  # v10: 16,275 pipelines
 )
+CATALOG_VERSION = len(CATALOG_ADDITIONS)
+
+
+def catalog_operators(version: int = CATALOG_VERSION) -> tuple[str, ...]:
+    """Return the operator names of one adaptive catalog version, in registry order."""
+    if isinstance(version, bool) or not isinstance(version, int):
+        raise TypeError("catalog version must be an int")
+    if not 1 <= version <= CATALOG_VERSION:
+        raise ValueError(f"catalog version must be between 1 and {CATALOG_VERSION}")
+    return tuple(name for added in CATALOG_ADDITIONS[:version] for name in added)
+
+
+def compose_pipelines(names: Sequence[str]) -> tuple[Pipeline, ...]:
+    """Every ordered pipeline of depth 1-3 over ``names``, with repetition.
+
+    The order is depth first, then :func:`itertools.product` order. The bandit
+    seeds its tie-break by shuffling this sequence, so a catalog reproduces a
+    run only with its operators in the same order.
+    """
+    return tuple(pipeline for depth in range(1, 4) for pipeline in product(names, repeat=depth))
+
+
+def catalog_pipelines(version: int = CATALOG_VERSION) -> tuple[Pipeline, ...]:
+    """Return the ordered pipelines of one adaptive catalog version."""
+    return compose_pipelines(catalog_operators(version))
+
+
+PIPELINES: tuple[Pipeline, ...] = catalog_pipelines()
+
+
+def _version_of(
+    pipelines: Sequence[Pipeline],
+    versions: int,
+    operators: Callable[[int], tuple[str, ...]],
+) -> int | None:
+    count = len(pipelines)
+    for version in range(1, versions + 1):
+        names = operators(version)
+        size = len(names)
+        if count == size + size**2 + size**3 and tuple(pipelines) == compose_pipelines(names):
+            return version
+    return None
+
+
+def catalog_version_of(pipelines: Sequence[Pipeline]) -> int | None:
+    """The adaptive catalog version whose ordered pipelines equal ``pipelines``.
+
+    Returns ``None`` for a custom catalog, including a published catalog in a
+    different order, because the order seeds the bandit's tie-break.
+    """
+    return _version_of(pipelines, CATALOG_VERSION, catalog_operators)
+
+
+def check_pipelines(
+    pipelines: Iterable[Sequence[str]], registry: Mapping[str, object], kind: str = "operator"
+) -> tuple[Pipeline, ...]:
+    """Validate a pipeline catalog against an operator registry.
+
+    Each pipeline must name one to three registered operators, and no
+    pipeline may appear twice. The catalog must not be empty. Returns the
+    pipelines as tuples in their given order.
+    """
+    checked = tuple(tuple(pipeline) for pipeline in pipelines)
+    if not checked:
+        raise ValueError("a catalog needs at least one pipeline")
+    for pipeline in checked:
+        if not 1 <= len(pipeline) <= 3:
+            raise ValueError("a pipeline must contain one to three operators")
+        for name in pipeline:
+            if name not in registry:
+                raise ValueError(f"unknown {kind} {name!r}")
+    if len(set(checked)) != len(checked):
+        raise ValueError("catalog pipelines must be distinct")
+    return checked
+
+
+def catalog_operator_names(
+    pipelines: Iterable[Pipeline], registry: Mapping[str, object]
+) -> tuple[str, ...]:
+    """Registry-ordered names of the operators that occur in ``pipelines``."""
+    present = {name for pipeline in pipelines for name in pipeline}
+    return tuple(name for name in registry if name in present)
 
 
 def apply_pipeline(text: str, ops: Sequence[str]) -> str:
