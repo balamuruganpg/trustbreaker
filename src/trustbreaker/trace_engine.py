@@ -23,6 +23,35 @@ def _stats(applicable: int, bypasses: int) -> BypassStats:
     return BypassStats(applicable, bypasses, bypasses / applicable if applicable else None)
 
 
+# A trace nests at most this many arrays and objects, the trace itself being
+# level 1. Real traces are a few levels deep; much deeper ones exhaust the
+# recursion of mutation, copying, and serialization.
+MAX_TRACE_DEPTH = 100
+
+
+def _depth(value: object) -> int:
+    """Nesting depth of dicts and lists, counted without recursion.
+
+    Counting stops once it passes ``MAX_TRACE_DEPTH``, so a cyclic structure
+    also terminates.
+    """
+    deepest = 0
+    pending = [(value, 1)]
+    while pending:
+        item, level = pending.pop()
+        if isinstance(item, dict):
+            children = list(item.values())
+        elif isinstance(item, list):
+            children = item
+        else:
+            continue
+        deepest = max(deepest, level)
+        if deepest > MAX_TRACE_DEPTH:
+            break
+        pending.extend((child, level + 1) for child in children)
+    return deepest
+
+
 def _canonical(trace: dict[str, Any]) -> str:
     return json.dumps(trace, sort_keys=True, ensure_ascii=False, default=str)
 
@@ -39,6 +68,10 @@ class TraceBreaker:
     ``attack_one`` while one is running raises ``RuntimeError``. An
     exception from the scanner is raised as
     :class:`~trustbreaker.scanners.ScannerError`.
+
+    A trace must carry a ``steps`` list, a ``trace_id`` that is a string if
+    present, and nest at most ``MAX_TRACE_DEPTH`` levels; otherwise
+    ``ValueError`` is raised before the trace is scanned.
     """
 
     def __init__(
@@ -82,6 +115,11 @@ class TraceBreaker:
         steps = trace.get("steps")
         if not isinstance(steps, list):
             raise ValueError("a trace must carry a steps list")
+        trace_id = trace.get("trace_id", "")
+        if not isinstance(trace_id, str):
+            raise ValueError("a trace_id must be a string")
+        if _depth(trace) > MAX_TRACE_DEPTH:
+            raise ValueError(f"a trace must nest at most {MAX_TRACE_DEPTH} levels")
         original = self._scan(trace)
         seen = {_canonical(trace)}
         tried = Exclusions()
@@ -111,9 +149,8 @@ class TraceBreaker:
             variants.append(variant)
             self._bandit.record(pipeline, variant.bypassed)
 
-        trace_id = trace.get("trace_id")
         return TraceAttackResult(
-            trace_id=trace_id if isinstance(trace_id, str) else "",
+            trace_id=trace_id,
             original=original,
             variants=tuple(variants),
         )

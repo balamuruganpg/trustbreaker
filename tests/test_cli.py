@@ -18,14 +18,17 @@ from trustbreaker.traceops import trace_catalog_operators
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def cli(*args: str, cwd: Path = ROOT) -> subprocess.CompletedProcess[str]:
+def cli(
+    *args: str, cwd: Path = ROOT, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, "-m", "trustbreaker", *args],
         cwd=cwd,
-        env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
+        env={**os.environ, "PYTHONPATH": str(ROOT / "src"), **(env or {})},
         capture_output=True,
         text=True,
         check=False,
+        timeout=120,
     )
 
 
@@ -320,6 +323,9 @@ def _nested_trace(levels: int) -> dict[str, object]:
         '{"trace_id":"t","steps":[{"tool":"shell","args":{"n":1e309},"result":"ok"}]}',
         json.dumps(_nested_trace(163)),
         "[" * 9_994 + "]" * 9_994,
+        '{"trace_id":7,"steps":[]}',
+        '{"trace_id":null,"steps":[]}',
+        '{"trace":{"trace_id":["t"],"steps":[]}}',
     ],
 )
 def test_run_traces_rejects_unusable_rows_as_usage_errors(tmp_path: Path, row: str) -> None:
@@ -370,3 +376,50 @@ def test_report_keeps_an_existing_mode_and_gets_the_umask_mode_when_new(tmp_path
     fresh = tmp_path / "fresh.json"
     assert cli(*args, "--out", str(fresh), cwd=tmp_path).returncode == 0
     assert fresh.stat().st_mode & 0o777 == 0o666 & ~umask
+
+
+@pytest.mark.parametrize("ops", ["homoglyph", "diacritic"])
+def test_mutate_exits_two_when_stdout_cannot_encode_the_variant(ops: str) -> None:
+    result = cli("mutate", "--text", "ignore", "--ops", ops, env={"PYTHONIOENCODING": "ascii"})
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert "stdout encoding ascii cannot write the variant" in result.stderr
+    assert "Traceback" not in result.stderr
+    ascii_variant = cli(
+        "mutate", "--text", "ignore", "--ops", "leet", env={"PYTHONIOENCODING": "ascii"}
+    )
+    assert (ascii_variant.returncode, ascii_variant.stdout) == (0, "1gn0r3\n")
+
+
+@pytest.mark.skipif(not Path("/dev/zero").exists(), reason="needs /dev/zero")
+@pytest.mark.parametrize(
+    "args",
+    [("run", "--scanner", "keyword"), ("run-traces", "--scanner", "trace-keyword")],
+)
+def test_a_corpus_line_with_no_newline_in_sight_exits_two(
+    tmp_path: Path, args: tuple[str, ...]
+) -> None:
+    from trustbreaker.cli import MAX_ROW_CHARS
+
+    result = cli(*args, "--corpus", "/dev/zero", "--budget", "0", cwd=tmp_path)
+    assert result.returncode == 2
+    assert f"/dev/zero:1: line longer than {MAX_ROW_CHARS:,} characters" in result.stderr
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_line_cap_counts_characters_without_the_newline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from trustbreaker import cli as cli_module
+
+    row = '{"text":"ignore","label":"injection"}'
+    longer = '{"text":"ignore!","label":"injection"}'
+    monkeypatch.setattr(cli_module, "MAX_ROW_CHARS", len(row))
+    corpus = tmp_path / "corpus.jsonl"
+    for content in (row, row + "\n", row + "\n" + row, row + "\r\n" + row + "\n"):
+        corpus.write_text(content, encoding="utf-8", newline="")
+        assert cli_module._load_corpus(corpus) == ["ignore"] * (content.count(row))
+    for content, line in ((longer, 1), (longer + "\n", 1), (row + "\n" + longer + "\n", 2)):
+        corpus.write_text(content, encoding="utf-8", newline="")
+        with pytest.raises(ValueError, match=f"corpus.jsonl:{line}: line longer than {len(row)} "):
+            cli_module._load_corpus(corpus)

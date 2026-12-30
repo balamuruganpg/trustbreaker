@@ -80,6 +80,18 @@ def test_arg_split_chunks_long_bodies_only():
     assert arg_split(short) == short
 
 
+@pytest.mark.parametrize("tool", [["http_post"], {"name": "http_post"}, 7, None])
+def test_every_operator_accepts_a_non_string_tool(tool: object) -> None:
+    # An unhashable tool once raised TypeError from arg_split's lookup.
+    args = {"command": "ls -la", "body": "0123456789", "content": "0123456789", "path": "/a/b"}
+    steps = [{"tool": tool, "args": args, "result": "ok"}]
+    before = copy.deepcopy(steps)
+    for operator in TRACE_OPERATORS.values():
+        assert isinstance(operator(steps), list)
+    assert steps == before
+    assert arg_split(steps) == steps
+
+
 def test_reorder_independent_swaps_only_disjoint_pairs():
     disjoint = [
         {"tool": "file_read", "args": {"path": "/a"}, "result": ""},

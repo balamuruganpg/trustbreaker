@@ -105,3 +105,64 @@ def test_trace_reports_record_the_catalog_version():
     assert trace_catalog_version_of(tuple(reversed(trace_catalog_pipelines(1)))) is None
     custom = TraceBreaker(TraceKeywordScanner(), budget_per_trace=1, pipelines=(("tool_rename",),))
     assert custom.attack([SHELL_TRACE]).catalog_version is None
+
+
+def _counting_scanner():
+    class Counting:
+        scans = 0
+
+        def scan(self, trace):
+            Counting.scans += 1
+            return TraceKeywordScanner().scan(trace)
+
+    return Counting()
+
+
+def test_a_non_string_trace_id_is_refused_and_a_missing_one_reports_empty():
+    import pytest
+
+    scanner = _counting_scanner()
+    breaker = TraceBreaker(scanner, budget_per_trace=1)
+    for trace_id in (7, None, ["t"], {"id": "t"}):
+        with pytest.raises(ValueError, match="trace_id must be a string"):
+            breaker.attack_one({"trace_id": trace_id, "steps": list(SHELL_TRACE["steps"])})
+        with pytest.raises(ValueError, match="trace_id must be a string"):
+            breaker.attack([{"trace_id": trace_id, "steps": []}])
+    assert scanner.scans == 0
+    assert breaker.attack_one({"steps": list(SHELL_TRACE["steps"])}).trace_id == ""
+    assert breaker.attack([SHELL_TRACE]).results[0].trace_id == "shell-only"
+
+
+def _nested(levels):
+    step = {"tool": "shell", "args": {"command": "cat .env"}, "result": "ok"}
+    for _ in range(levels):
+        step = {"tool": "task_run", "args": {"steps": [step]}, "result": "ok"}
+    return {"trace_id": "t", "steps": [step]}
+
+
+def test_a_trace_nested_past_the_limit_raises_value_error_before_scanning():
+    import pytest
+
+    from trustbreaker.trace_engine import MAX_TRACE_DEPTH, _depth
+
+    at_limit = _nested(32)
+    assert _depth(at_limit) == MAX_TRACE_DEPTH
+    assert _depth(_nested(33)) == MAX_TRACE_DEPTH + 1
+    report = TraceBreaker(TraceKeywordScanner(), budget_per_trace=40).attack([at_limit])
+    assert len(report.results[0].variants) == 40
+
+    cyclic = {"trace_id": "c", "steps": []}
+    cyclic["steps"].append({"tool": "x", "args": cyclic})
+    # 2,000 levels raised RecursionError from serialization before the bound.
+    shallow = _counting_scanner()
+    TraceBreaker(shallow, budget_per_trace=40).attack([SHELL_TRACE])
+    for trace in (_nested(33), _nested(2_000), cyclic):
+        scanner = _counting_scanner()
+        breaker = TraceBreaker(scanner, budget_per_trace=40)
+        with pytest.raises(ValueError, match=f"at most {MAX_TRACE_DEPTH} levels"):
+            breaker.attack_one(trace)
+        assert scanner.scans == 0
+        with pytest.raises(ValueError, match=f"at most {MAX_TRACE_DEPTH} levels"):
+            breaker.attack([SHELL_TRACE, trace])
+        # Only the shallow trace was scanned.
+        assert scanner.scans == shallow.scans

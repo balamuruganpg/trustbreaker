@@ -79,6 +79,7 @@ _STRICT_HEX = re.compile(r"(?<![0-9A-Za-z])[0-9A-Fa-f]{32,}(?![0-9A-Za-z])")
         ("title_case", "co_op!", "Co_op!"),
         ("title_case", "don't", "Don'T"),
         ("title_case", "ßaİB", "ßaİb"),
+        ("title_case", "ıstanbul ſecret µnit ςx", "ıstanbul ſecret µnit ςx"),
         ("title_case", "", ""),
         ("punct_split", "ab, co_op!", "a-b, c-o-_-o-p!"),
         ("char_reverse", " Ab3, a\u0301b! ", " 3bA, ba\u0301! "),
@@ -769,6 +770,11 @@ def test_case_generators_restore_enumerate_and_are_deterministic() -> None:
         "ﬁle",
         " \t\n ",
         "abc de",
+        # Already lowercase, with an uppercase form that lowercases elsewhere.
+        "ıstanbul",
+        "ſecret",
+        "µnit",
+        "ςx",
     )
     for text in clean:
         assert all(_lower_fold(char) == char for char in text)

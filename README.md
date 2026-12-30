@@ -37,7 +37,12 @@ Unchanged text and collisions consume no scan budget. Each variant scanned
 is a pull, with a success only when the original was flagged and the variant
 was clear. The report includes each arm's pulls, successes, and UCB score.
 An unpulled arm has a `null` score in JSON. A run with fewer pulls than arms
-can spend the full budget exploring.
+can spend the full budget exploring: a pulled arm is chosen again only after
+every unpulled arm has been tried on the current text. The published protocol
+(81 texts, budget 40, at most 3,240 pulls) repeats pulls on catalogs 1–4
+(1,463 to 2,954 arms). On catalog 5 and later, including the default catalog
+10 (16,275 arms), it is a seeded sweep that no verdict steers, and the
+report's `allocation.repeat_pulls` is 0.
 
 ### Operators
 

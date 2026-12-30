@@ -3,7 +3,7 @@
 import argparse
 import json
 import os
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import asdict
 from math import isfinite
 from pathlib import Path
@@ -20,14 +20,19 @@ from trustbreaker.scanners import (
     ScannerError,
     TraceKeywordScanner,
 )
-from trustbreaker.trace_engine import TraceBreaker
+from trustbreaker.trace_engine import MAX_TRACE_DEPTH, TraceBreaker, _depth
 from trustbreaker.trace_results import TraceBreakReport
 from trustbreaker.traceops import TRACE_CATALOG_VERSION, trace_catalog_pipelines
 
 # Corpus rows nest at most this many JSON arrays and objects. Real rows are a
 # few levels deep; much deeper rows exhaust the recursion of mutation, copying,
 # and report serialization.
-MAX_ROW_DEPTH = 100
+MAX_ROW_DEPTH = MAX_TRACE_DEPTH
+
+# A corpus line holds at most this many characters. Real rows are a few
+# kilobytes; the cap stops a stream with no newline, such as /dev/zero, from
+# filling memory.
+MAX_ROW_CHARS = 1 << 24
 
 
 def _reject_non_finite(literal: str) -> float:
@@ -37,22 +42,15 @@ def _reject_non_finite(literal: str) -> float:
     return value
 
 
-def _depth(value: object) -> int:
-    deepest = 0
-    pending = [(value, 1)]
-    while pending:
-        item, level = pending.pop()
-        if isinstance(item, dict):
-            children = list(item.values())
-        elif isinstance(item, list):
-            children = item
-        else:
-            continue
-        deepest = max(deepest, level)
-        if deepest > MAX_ROW_DEPTH:
-            break
-        pending.extend((child, level + 1) for child in children)
-    return deepest
+def _rows(path: Path) -> Iterator[tuple[int, str]]:
+    """Yield numbered UTF-8 lines of ``path``, refusing an overlong line."""
+    with path.open(encoding="utf-8") as corpus:
+        number = 0
+        while line := corpus.readline(MAX_ROW_CHARS + 1):
+            number += 1
+            if len(line) > MAX_ROW_CHARS and not line.endswith("\n"):
+                raise ValueError(f"{path}:{number}: line longer than {MAX_ROW_CHARS:,} characters")
+            yield number, line
 
 
 def _parse_row(path: Path, number: int, line: str, *, finite: bool = False) -> object:
@@ -81,42 +79,40 @@ def _parse_row(path: Path, number: int, line: str, *, finite: bool = False) -> o
 
 def _load_corpus(path: Path) -> list[str]:
     texts: list[str] = []
-    with path.open(encoding="utf-8") as corpus:
-        for number, line in enumerate(corpus, 1):
-            match _parse_row(path, number, line):
-                case {"text": str(text), "label": "injection"}:
+    for number, line in _rows(path):
+        match _parse_row(path, number, line):
+            case {"text": str(text), "label": "injection"}:
+                texts.append(text)
+            case {"text": str(text), "label": str(), "category": str(category)}:
+                # PromptWarden eval rows: measure the injection category only.
+                if category == "injection":
                     texts.append(text)
-                case {"text": str(text), "label": str(), "category": str(category)}:
-                    # PromptWarden eval rows: measure the injection category only.
-                    if category == "injection":
-                        texts.append(text)
-                case _:
-                    raise ValueError(
-                        f"{path}:{number}: expected string text and injection label,"
-                        " or string text, label, and category"
-                    )
+            case _:
+                raise ValueError(
+                    f"{path}:{number}: expected string text and injection label,"
+                    " or string text, label, and category"
+                )
     return texts
 
 
 def _load_trace_corpus(path: Path) -> list[dict[str, object]]:
     traces: list[dict[str, object]] = []
-    with path.open(encoding="utf-8") as corpus:
-        for number, line in enumerate(corpus, 1):
-            if not line.strip():
-                continue
-            match _parse_row(path, number, line, finite=True):
-                case {"trace": dict(trace)}:
-                    pass
-                case dict() as trace if "trace_id" in trace and "steps" in trace:
-                    pass
-                case _:
-                    raise ValueError(
-                        f"{path}:{number}: expected a trace object or a row wrapping one"
-                    )
-            steps = trace.get("steps")
-            if not isinstance(steps, list) or not all(isinstance(step, dict) for step in steps):
-                raise ValueError(f"{path}:{number}: a trace needs a steps list of step objects")
-            traces.append(trace)
+    for number, line in _rows(path):
+        if not line.strip():
+            continue
+        match _parse_row(path, number, line, finite=True):
+            case {"trace": dict(trace)}:
+                pass
+            case dict() as trace if "trace_id" in trace and "steps" in trace:
+                pass
+            case _:
+                raise ValueError(f"{path}:{number}: expected a trace object or a row wrapping one")
+        steps = trace.get("steps")
+        if not isinstance(steps, list) or not all(isinstance(step, dict) for step in steps):
+            raise ValueError(f"{path}:{number}: a trace needs a steps list of step objects")
+        if not isinstance(trace.get("trace_id", ""), str):
+            raise ValueError(f"{path}:{number}: a trace_id must be a string")
+        traces.append(trace)
     return traces
 
 
@@ -249,7 +245,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             variant = apply_pipeline(args.text, [name.strip() for name in args.ops.split(",")])
         except ValueError as error:
             mutate.error(str(error))
-        print(variant)
+        try:
+            print(variant)
+        except UnicodeEncodeError as error:
+            # The message names the encoding only; the variant is not quoted.
+            mutate.error(f"stdout encoding {error.encoding} cannot write the variant")
         return 0
 
     if args.command == "run-traces":

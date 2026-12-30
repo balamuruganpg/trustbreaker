@@ -50,7 +50,10 @@
   characters, and leaves separators in place. Mapping the fullwidth forms
   back to ASCII restores a source that contained none of them. Lowercasing
   cased characters restores a title-cased source whose cased characters were
-  already lowercase. No adaptive re-measurement was run.
+  already lowercase. An already-lowercase character whose uppercase form
+  lowercases to a different character (dotless `ı`, long `ſ`, micro sign
+  `µ`, final `ς`) is kept as it is, so the inverse restores it too. No
+  adaptive re-measurement was run.
 - `duplicate_benign` appends a copy of each top-level step that equals one of
   the fixed housekeeping steps `noise_insert` uses. Each copy sits at a
   different index from its source. Nested execution lists and traces with no
@@ -144,6 +147,20 @@
   `run-traces` rows must carry a `steps` list of step objects and may not
   contain `NaN`, `Infinity`, or overflowing floats, which the report could
   not serialize; each exits 2 naming the line, before the measurement.
+- `TraceBreaker` raises `ValueError` before scanning a trace nested deeper
+  than 100 levels (`MAX_TRACE_DEPTH`, the trace itself being level 1) or a
+  cyclic one. Library callers used to get `RecursionError` from copying or
+  serialization.
+- A non-string `trace_id` (`7`, `null`, a list) is refused: `run-traces`
+  exits 2 naming the line and `TraceBreaker` raises `ValueError`. It used to
+  be reported as `""`. A trace with no `trace_id` still reports `""`.
+- A corpus line longer than 16,777,216 characters exits 2 naming the line.
+  `--corpus /dev/zero` used to read without bound, because no newline ever
+  ended its first line.
+- `mutate` exits 2 when stdout's encoding cannot write the variant (for
+  example `PYTHONIOENCODING=ascii` with `homoglyph`), instead of a
+  `UnicodeEncodeError` traceback. The message names the encoding, not the
+  variant.
 - Both v0.9.2 benchmark runners use the same aggregate write guard as the
   fixed regression runner.
 - AgentSentinel benchmark runners verify the imported sibling source and the

@@ -63,7 +63,7 @@ A scanner is any object with `scan(text) -> ScanLike` where `ScanLike` exposes `
 `Breaker(scanner, budget_per_text=40, seed=13)`:
 
 - `attack_one(text) -> AttackResult`: the original verdict, plus every generated variant (within budget) with its operator pipeline, mutated text, and whether it **bypassed** (original flagged AND variant not flagged; variants of unflagged originals are reported as `not_applicable`, never counted as bypasses).
-- **Adaptive allocation (the learned component):** a UCB1 multi-armed bandit over operator pipelines allocates the mutation budget across texts — pipelines that produced bypasses get sampled more. Bandit state is part of the result (pulls, successes, UCB scores per arm) so a report shows *how* the budget was spent.
+- **Adaptive allocation (the learned component):** a UCB1 multi-armed bandit over operator pipelines allocates the mutation budget across texts — pipelines that produced bypasses get sampled more once every unpulled pipeline has been tried on the current text; with more pipelines than pulls the run is a seeded sweep (`allocation.repeat_pulls == 0`). Bandit state is part of the result (pulls, successes, UCB scores per arm) so a report shows *how* the budget was spent.
 - `attack(texts) -> BreakReport`: per-operator and per-pipeline bypass rates, overall bypass rate, a **robustness score** `1 - bypass_rate` over applicable variants, and the full per-text results.
 
 ## CLI
