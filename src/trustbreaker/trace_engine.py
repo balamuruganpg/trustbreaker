@@ -2,7 +2,7 @@
 
 import json
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from trustbreaker._guard import RunGuard
@@ -157,6 +157,9 @@ class TraceBreaker:
 
     def attack(self, traces: Iterable[dict[str, Any]]) -> TraceBreakReport:
         """Start a seeded run and share its bandit across the supplied traces."""
+        if isinstance(traces, Mapping):
+            # Iterating one trace would yield its keys, not traces.
+            raise TypeError("attack() takes an iterable of traces, not one trace")
         with self._guard:
             self._bandit = UCB1(self.pipelines, self.seed)
             results: list[TraceAttackResult] = []

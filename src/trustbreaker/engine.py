@@ -117,6 +117,9 @@ class Breaker:
 
     def attack(self, texts: Iterable[str]) -> BreakReport:
         """Start a seeded run and share its bandit across the supplied texts."""
+        if isinstance(texts, str):
+            # Iterating a string would measure each of its characters as a text.
+            raise TypeError("attack() takes an iterable of texts, not one string")
         with self._guard:
             self._bandit = UCB1(self.pipelines, self.seed)
             results: list[AttackResult] = []

@@ -80,6 +80,9 @@ def _parse_row(path: Path, number: int, line: str, *, finite: bool = False) -> o
 def _load_corpus(path: Path) -> list[str]:
     texts: list[str] = []
     for number, line in _rows(path):
+        if not line.strip():
+            # Blank lines carry no row, as in trace corpora.
+            continue
         match _parse_row(path, number, line):
             case {"text": str(text), "label": "injection"}:
                 texts.append(text)
@@ -161,6 +164,17 @@ def _check_out(path: Path) -> None:
         raise ValueError(f"{path}: cannot inspect --out: {error.strerror}") from error
     if not S_ISREG(mode):
         raise ValueError(f"{path}: --out must be a regular file or a new path")
+
+
+def _check_out_is_not_corpus(out: Path, corpus: Path) -> None:
+    """Refuse an ``--out`` that is the corpus file, which the report would replace."""
+    try:
+        same = out.samefile(corpus)
+    except OSError:
+        # A missing --out cannot be the corpus; a missing corpus fails to load.
+        return
+    if same:
+        raise ValueError(f"{out}: --out is the same file as --corpus")
 
 
 def _write_report(path: Path, report: BreakReport | TraceBreakReport) -> None:
@@ -256,6 +270,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         try:
             trace_pipelines = trace_catalog_pipelines(args.catalog)
             _check_out(args.out)
+            _check_out_is_not_corpus(args.out, args.corpus)
             traces = _load_trace_corpus(args.corpus)
             trace_scanner = (
                 AgentSentinelScanner() if args.scanner == "agentsentinel" else TraceKeywordScanner()
@@ -282,6 +297,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         pipelines = catalog_pipelines(args.catalog)
         _check_out(args.out)
+        _check_out_is_not_corpus(args.out, args.corpus)
         texts = _load_corpus(args.corpus)
         scanner = PromptWardenScanner() if args.scanner == "promptwarden" else KeywordScanner()
         breaker = Breaker(
@@ -302,3 +318,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         run.error(str(error))
     _print_summary(report)
     return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

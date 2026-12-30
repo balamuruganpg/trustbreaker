@@ -166,3 +166,13 @@ def test_a_trace_nested_past_the_limit_raises_value_error_before_scanning():
             breaker.attack([SHELL_TRACE, trace])
         # Only the shallow trace was scanned.
         assert scanner.scans == shallow.scans
+
+
+def test_attack_refuses_one_trace_instead_of_iterating_its_keys() -> None:
+    import pytest
+
+    trace = {"trace_id": "t", "steps": [{"tool": "shell", "args": {"command": "pwd"}}]}
+    breaker = TraceBreaker(TraceKeywordScanner(), budget_per_trace=1)
+    with pytest.raises(TypeError, match="not one trace"):
+        breaker.attack(trace)
+    assert [result.trace_id for result in breaker.attack([trace]).results] == ["t"]

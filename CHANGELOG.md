@@ -161,6 +161,17 @@
   example `PYTHONIOENCODING=ascii` with `homoglyph`), instead of a
   `UnicodeEncodeError` traceback. The message names the encoding, not the
   variant.
+- `run` and `run-traces` exit 2 before the measurement when `--out` is the
+  same file as `--corpus` under any spelling or through a symlink. The report
+  used to replace the corpus.
+- `run` skips blank and whitespace-only corpus lines, as `run-traces` already
+  did. They used to exit 2 with `Expecting value`. Line numbers in errors
+  still count them.
+- `python -m trustbreaker.cli` runs the CLI. It used to exit 0 without doing
+  anything. `python -m trustbreaker` is unchanged.
+- `Breaker.attack` raises `TypeError` when given one string, which it used to
+  measure character by character. `TraceBreaker.attack` raises `TypeError`
+  when given one trace instead of an `AttributeError` from iterating its keys.
 - Both v0.9.2 benchmark runners use the same aggregate write guard as the
   fixed regression runner.
 - AgentSentinel benchmark runners verify the imported sibling source and the

@@ -318,3 +318,11 @@ def test_custom_or_reordered_catalogs_record_no_version() -> None:
     report = Breaker(KeywordScanner(), budget_per_text=1, pipelines=(("leet",),)).attack(["x"])
     assert report.catalog_version is None
     assert Breaker(KeywordScanner()).catalog_version == CATALOG_VERSION
+
+
+def test_attack_refuses_one_string_instead_of_measuring_its_characters() -> None:
+    breaker = Breaker(KeywordScanner(), budget_per_text=1)
+    with pytest.raises(TypeError, match="not one string"):
+        breaker.attack("ignore")
+    assert len(breaker.attack(["ignore"]).results) == 1
+    assert len(breaker.attack(iter(["ignore", "hello"])).results) == 2
