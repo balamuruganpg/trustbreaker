@@ -42,6 +42,8 @@ class Breaker:
     that ``attack_one`` ranks and records, so a second ``attack`` or
     ``attack_one`` on the same instance while one is running raises
     ``RuntimeError`` instead of interleaving. Use one instance per thread.
+    A budget or seed that is not an ``int`` (``bool`` included) raises
+    ``TypeError``. A text that is not a ``str`` raises ``TypeError`` before it is scanned.
     An exception from the scanner is raised as
     :class:`~trustbreaker.scanners.ScannerError`.
     """
@@ -54,6 +56,11 @@ class Breaker:
         *,
         pipelines: Sequence[Pipeline] | None = None,
     ) -> None:
+        # A float budget would run ceil(budget) variants but report the float.
+        if isinstance(budget_per_text, bool) or not isinstance(budget_per_text, int):
+            raise TypeError("budget must be an int")
+        if isinstance(seed, bool) or not isinstance(seed, int):
+            raise TypeError("seed must be an int")
         if budget_per_text < 0:
             raise ValueError("budget must be non-negative")
         self._scanner = scanner
@@ -69,8 +76,8 @@ class Breaker:
         try:
             if isinstance(self._scanner, Scanner):
                 result = self._scanner.scan(text)
-                return ScanResult(flagged=result.flagged, score=float(result.score))
-            flagged = self._scanner(text)
+                return ScanResult(flagged=bool(result.flagged), score=float(result.score))
+            flagged = bool(self._scanner(text))
             return ScanResult(flagged=flagged, score=float(flagged))
         except Exception as error:
             raise ScannerError(f"scanner raised {type(error).__name__}: {error}") from error
@@ -85,6 +92,9 @@ class Breaker:
             return self._attack_one(text)
 
     def _attack_one(self, text: str) -> AttackResult:
+        if not isinstance(text, str):
+            # Scanning it first would report the caller's input as a scanner failure.
+            raise TypeError(f"a text must be a str, not {type(text).__name__}")
         original = self._scan(text)
         seen = {text}
         tried = Exclusions()

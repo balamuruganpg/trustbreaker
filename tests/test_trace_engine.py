@@ -1,3 +1,5 @@
+import pytest
+
 from trustbreaker.scanners import TraceKeywordScanner
 from trustbreaker.trace_engine import TraceBreaker
 
@@ -89,6 +91,21 @@ def test_a_trace_without_steps_is_rejected_before_any_scan():
     assert scans == 0
 
 
+@pytest.mark.parametrize("steps", [["x"], [1], [None], [{"tool": "shell"}, "x"], [[{}]]])
+def test_a_step_that_is_not_an_object_is_rejected_before_any_scan(steps):
+    scans = 0
+
+    class Counting:
+        def scan(self, trace):
+            nonlocal scans
+            scans += 1
+            return TraceKeywordScanner().scan(trace)
+
+    with pytest.raises(ValueError, match="steps list of step objects"):
+        TraceBreaker(Counting()).attack([{"trace_id": "x", "steps": steps}])
+    assert scans == 0
+
+
 def test_trace_reports_record_the_catalog_version():
     from trustbreaker.traceops import (
         TRACE_CATALOG_VERSION,
@@ -176,3 +193,53 @@ def test_attack_refuses_one_trace_instead_of_iterating_its_keys() -> None:
     with pytest.raises(TypeError, match="not one trace"):
         breaker.attack(trace)
     assert [result.trace_id for result in breaker.attack([trace]).results] == ["t"]
+
+
+def test_a_non_bool_trace_scanner_verdict_is_coerced_so_counts_stay_per_variant() -> None:
+    from trustbreaker.scanners import ScanResult
+
+    class CountingTraceScanner:
+        def scan(self, trace: dict[str, object]) -> ScanResult:
+            flagged = TraceKeywordScanner().scan(trace).flagged
+            return ScanResult(flagged=2 if flagged else 0, score=1.0)  # type: ignore[arg-type]
+
+    report = TraceBreaker(CountingTraceScanner(), budget_per_trace=3, seed=1).attack([SHELL_TRACE])
+    assert report.applicable_variants == len(report.results[0].variants) == 3
+    assert report.results[0].original.flagged is True
+
+
+def test_a_trace_that_is_not_a_mapping_is_refused_before_the_scanner_sees_it() -> None:
+    import pytest
+
+    class Recording:
+        def __init__(self) -> None:
+            self.scans = 0
+
+        def scan(self, trace: dict[str, object]) -> object:
+            self.scans += 1
+            return TraceKeywordScanner().scan(trace)
+
+    scanner = Recording()
+    breaker = TraceBreaker(scanner, budget_per_trace=1)  # type: ignore[arg-type]
+    for traces in ([["steps"]], [None], ["abc"]):
+        with pytest.raises(TypeError, match="a trace must be a mapping, not"):
+            breaker.attack(traces)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="a trace must be a mapping, not list"):
+        breaker.attack_one([])  # type: ignore[arg-type]
+    assert scanner.scans == 0
+    trace = {"trace_id": "t", "steps": [{"tool": "shell", "args": {"command": "pwd"}}]}
+    assert [result.trace_id for result in breaker.attack([trace]).results] == ["t"]
+
+
+@pytest.mark.parametrize(
+    ("budget", "seed", "message"),
+    [
+        (2.5, 13, "budget must be an int"),
+        (True, 13, "budget must be an int"),
+        (2, 1.5, "seed must be an int"),
+        (2, None, "seed must be an int"),
+    ],
+)
+def test_non_int_budget_or_seed_is_refused(budget: object, seed: object, message: str) -> None:
+    with pytest.raises(TypeError, match=message):
+        TraceBreaker(TraceKeywordScanner(), budget_per_trace=budget, seed=seed)  # type: ignore[arg-type]

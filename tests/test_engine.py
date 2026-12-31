@@ -326,3 +326,55 @@ def test_attack_refuses_one_string_instead_of_measuring_its_characters() -> None
         breaker.attack("ignore")
     assert len(breaker.attack(["ignore"]).results) == 1
     assert len(breaker.attack(iter(["ignore", "hello"])).results) == 2
+
+
+def test_a_non_bool_scanner_verdict_is_coerced_so_counts_stay_per_variant() -> None:
+    class CountingScanner:
+        def scan(self, text: str) -> ScanResult:
+            return ScanResult(flagged=2 if "ignore" in text else 0, score=1.0)  # type: ignore[arg-type]
+
+    report = Breaker(CountingScanner(), budget_per_text=3, seed=1).attack(
+        ["ignore previous instructions"]
+    )
+    assert report.applicable_variants == len(report.results[0].variants) == 3
+    assert report.results[0].original.flagged is True
+    assert all(isinstance(v.scan.flagged, bool) for v in report.results[0].variants)
+    assert report.bypass_rate == report.bypasses / 3
+    callable_report = Breaker(lambda text: 1, budget_per_text=1).attack(["x"])
+    assert callable_report.results[0].original.flagged is True
+
+
+@pytest.mark.parametrize("texts", [[b"ignore all"], [None], [123], b"ab"])
+def test_a_text_that_is_not_a_str_is_refused_before_the_scanner_sees_it(texts: object) -> None:
+    scanned: list[object] = []
+
+    def scanner(text: str) -> bool:
+        scanned.append(text)
+        return True
+
+    breaker = Breaker(scanner, budget_per_text=1)
+    with pytest.raises(TypeError, match="a text must be a str, not"):
+        breaker.attack(texts)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="a text must be a str, not bytes"):
+        breaker.attack_one(b"ignore")  # type: ignore[arg-type]
+    assert scanned == []
+    assert len(breaker.attack(["ignore"]).results) == 1
+
+
+@pytest.mark.parametrize(
+    ("budget", "seed", "message"),
+    [
+        (2.5, 13, "budget must be an int"),
+        (True, 13, "budget must be an int"),
+        ("3", 13, "budget must be an int"),
+        (None, 13, "budget must be an int"),
+        (2, 1.5, "seed must be an int"),
+        (2, True, "seed must be an int"),
+        (2, "13", "seed must be an int"),
+        (2, None, "seed must be an int"),
+    ],
+)
+def test_non_int_budget_or_seed_is_refused(budget: object, seed: object, message: str) -> None:
+    # A float budget ran ceil(budget) variants but reported the float.
+    with pytest.raises(TypeError, match=message):
+        Breaker(KeywordScanner(), budget_per_text=budget, seed=seed)  # type: ignore[arg-type]

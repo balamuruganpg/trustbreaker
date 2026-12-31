@@ -129,6 +129,60 @@
 
 ### Fixed
 
+- `Breaker` and `TraceBreaker` raise `TypeError` for a budget or seed that is
+  not an `int` (`bool` included). A float budget such as `2.5` ran three
+  variants per text while the report recorded `budget_per_text: 2.5`, and
+  `True` was recorded as `true`. The CLI parses both as ints, so no
+  published number moves.
+- `run` and `run-traces` check before the measurement that the `--out`
+  directory can hold the report's temporary file, by creating and removing
+  one. A directory that cannot (read-only, or a pseudo-filesystem such as
+  `/proc`) exits 2 with `<out>: cannot write a report in <dir>: <reason>`.
+  Before, the whole measurement ran and then failed with an error naming
+  the temporary file (`[Errno 2] No such file or directory: '/proc/tmp…'`).
+- `Breaker.attack` and `attack_one` raise `TypeError` for a text that is not
+  a `str` (`bytes`, `None`, an `int`, or the ints of `attack(b"...")`)
+  before the scanner sees it. Before, the scanner failed first and the
+  caller's input was reported as `ScannerError: scanner raised
+  AttributeError`. `TraceBreaker` likewise raises `TypeError` for a trace
+  that is not a mapping, instead of a bare `AttributeError` from `.get`.
+- `run` and `run-traces` refuse an `--out` that names a directory
+  (`results/`, `results/.`, `.`) with exit 2 before the run. Before,
+  `--out results/` for a missing `results` wrote the report as a file named
+  `results`, because the path dropped its trailing separator.
+- `mutate` refuses a `--text` that is not valid UTF-8 with exit 2, as `run`
+  and `run-traces` refuse such corpora. Before, the undecodable bytes reached
+  the encoding operators as surrogate escapes, so `hex_encode` printed
+  `6162EDB3BF6364` for the bytes `61 62 FF 63 64`.
+- `run-traces` reads a bare trace row with `steps` and no `trace_id`, as it
+  already read the same trace wrapped in a `trace` object, and reports it
+  with `trace_id` `""`. Before, the bare row exited 2 with `expected a trace
+  object or a row wrapping one`.
+- `TraceBreaker` raises `ValueError` before scanning a trace whose `steps`
+  holds anything but step objects (`["x"]`, `[null]`, a nested list), as
+  `run-traces` already refused such rows. Before, the original was scanned
+  and the first trace operator then raised a bare `AttributeError`.
+- `run` and `run-traces` refuse an `--out` whose directory does not exist
+  with exit 2 before the measurement starts. Before, the whole run was
+  measured and then lost, and the error named the random temporary file
+  instead of the `--out` path.
+- `run` and `run-traces` skip one leading UTF-8 byte order mark in a
+  corpus, as Windows editors save UTF-8. Before, such a corpus exited 2 on
+  line 1 with `Unexpected UTF-8 BOM`. A corpus without a BOM measures
+  exactly as before.
+- `run` and `run-traces` also skip a UTF-8 byte order mark at the start of
+  a later corpus line, as concatenating Windows-saved corpora leaves one.
+  Before, `cat a.jsonl b.jsonl` exited 2 with `<corpus>:2: Unexpected UTF-8
+  BOM`. A JSONL row cannot begin inside a string, so no row text changes; an
+  escaped `\ufeff` inside a text is kept.
+- A corpus with bytes that are not UTF-8 exits 2 with `<corpus>:<line>: not
+  valid UTF-8`. Before, the message named neither the corpus nor the line,
+  and its `position` counted from an internal read buffer, not the line.
+- `Breaker` and `TraceBreaker` coerce a scanner's `flagged` verdict to
+  `bool`. A scanner that returned `flagged=2` counted each variant twice in
+  `applicable_variants` (6 for 3 variants), which halved the bypass rate, and
+  the report stored the raw value. Scanners that return `bool` (every
+  shipped and published scanner) give identical reports.
 - `percent_encode` encodes the UTF-8 bytes of each word as `%XX`. Code
   points above U+00FF used to emit three to five hex digits (`α` became
   `%3B1`, which decodes to `;1`), and Latin-1 letters were code-point

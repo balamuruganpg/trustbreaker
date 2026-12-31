@@ -69,8 +69,10 @@ class TraceBreaker:
     exception from the scanner is raised as
     :class:`~trustbreaker.scanners.ScannerError`.
 
-    A trace must carry a ``steps`` list, a ``trace_id`` that is a string if
-    present, and nest at most ``MAX_TRACE_DEPTH`` levels; otherwise
+    A budget or seed that is not an ``int`` (``bool`` included) raises
+    ``TypeError``. A trace that is not a mapping raises ``TypeError`` before it is scanned.
+    A trace must carry a ``steps`` list of step objects (dicts), a
+    ``trace_id`` that is a string if present, and nest at most ``MAX_TRACE_DEPTH`` levels; otherwise
     ``ValueError`` is raised before the trace is scanned.
     """
 
@@ -82,6 +84,11 @@ class TraceBreaker:
         *,
         pipelines: Sequence[Pipeline] | None = None,
     ) -> None:
+        # A float budget would run ceil(budget) variants but report the float.
+        if isinstance(budget_per_trace, bool) or not isinstance(budget_per_trace, int):
+            raise TypeError("budget must be an int")
+        if isinstance(seed, bool) or not isinstance(seed, int):
+            raise TypeError("seed must be an int")
         if budget_per_trace < 0:
             raise ValueError("budget must be non-negative")
         self._scanner = scanner
@@ -98,7 +105,7 @@ class TraceBreaker:
     def _scan(self, trace: dict[str, Any]) -> ScanResult:
         try:
             result = self._scanner.scan(trace)
-            return ScanResult(flagged=result.flagged, score=float(result.score))
+            return ScanResult(flagged=bool(result.flagged), score=float(result.score))
         except Exception as error:
             raise ScannerError(f"scanner raised {type(error).__name__}: {error}") from error
 
@@ -112,9 +119,12 @@ class TraceBreaker:
             return self._attack_one(trace)
 
     def _attack_one(self, trace: dict[str, Any]) -> TraceAttackResult:
+        if not isinstance(trace, Mapping):
+            raise TypeError(f"a trace must be a mapping, not {type(trace).__name__}")
         steps = trace.get("steps")
-        if not isinstance(steps, list):
-            raise ValueError("a trace must carry a steps list")
+        if not isinstance(steps, list) or not all(isinstance(step, dict) for step in steps):
+            # Trace operators read each step as an object.
+            raise ValueError("a trace must carry a steps list of step objects")
         trace_id = trace.get("trace_id", "")
         if not isinstance(trace_id, str):
             raise ValueError("a trace_id must be a string")

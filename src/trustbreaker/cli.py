@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 from collections.abc import Iterator, Sequence
 from dataclasses import asdict
 from math import isfinite
@@ -34,6 +35,10 @@ MAX_ROW_DEPTH = MAX_TRACE_DEPTH
 # filling memory.
 MAX_ROW_CHARS = 1 << 24
 
+# surrogateescape decodes a byte that is not UTF-8 to U+DC80-U+DCFF, which
+# strict UTF-8 never yields.
+_UNDECODABLE = re.compile("[\udc80-\udcff]")
+
 
 def _reject_non_finite(literal: str) -> float:
     value = float(literal)
@@ -42,15 +47,34 @@ def _reject_non_finite(literal: str) -> float:
     return value
 
 
+def _out_path(value: str) -> Path:
+    """Parse ``--out``, refusing a value that names a directory.
+
+    ``Path`` drops a trailing separator and a final ``.``, so ``results/``
+    would otherwise write the report as a file named ``results``.
+    """
+    if os.path.basename(value) in ("", ".", ".."):
+        raise argparse.ArgumentTypeError(f"{value!r} names a directory, not a report file")
+    return Path(value)
+
+
 def _rows(path: Path) -> Iterator[tuple[int, str]]:
-    """Yield numbered UTF-8 lines of ``path``, refusing an overlong line."""
-    with path.open(encoding="utf-8") as corpus:
+    """Yield numbered UTF-8 lines of ``path``, refusing an overlong line.
+
+    A byte order mark at the start of a line, as Windows editors save UTF-8
+    and as concatenating such files leaves mid-file, is skipped. A JSONL row
+    cannot begin inside a string, so no row text loses a character. Bytes that
+    are not UTF-8 are reported with the line that holds them.
+    """
+    with path.open(encoding="utf-8-sig", errors="surrogateescape") as corpus:
         number = 0
         while line := corpus.readline(MAX_ROW_CHARS + 1):
             number += 1
             if len(line) > MAX_ROW_CHARS and not line.endswith("\n"):
                 raise ValueError(f"{path}:{number}: line longer than {MAX_ROW_CHARS:,} characters")
-            yield number, line
+            if _UNDECODABLE.search(line):
+                raise ValueError(f"{path}:{number}: not valid UTF-8")
+            yield number, line.removeprefix("﻿")
 
 
 def _parse_row(path: Path, number: int, line: str, *, finite: bool = False) -> object:
@@ -106,7 +130,8 @@ def _load_trace_corpus(path: Path) -> list[dict[str, object]]:
         match _parse_row(path, number, line, finite=True):
             case {"trace": dict(trace)}:
                 pass
-            case dict() as trace if "trace_id" in trace and "steps" in trace:
+            case dict() as trace if "steps" in trace:
+                # A bare trace; like a wrapped one, it may omit trace_id.
                 pass
             case _:
                 raise ValueError(f"{path}:{number}: expected a trace object or a row wrapping one")
@@ -155,15 +180,35 @@ def _check_out(path: Path) -> None:
     The report replaces ``path`` atomically, which would swap a FIFO, socket,
     device node, or a symlink to one for a regular file. A symlink to a
     regular file is replaced like a regular file; its target is untouched.
+    A new ``path`` must be in an existing directory, checked before the
+    measurement runs rather than after it.
     """
     try:
         mode = path.stat().st_mode
     except FileNotFoundError:
+        if not path.parent.is_dir():
+            raise ValueError(f"{path}: the --out directory does not exist") from None
         return
     except OSError as error:
         raise ValueError(f"{path}: cannot inspect --out: {error.strerror}") from error
     if not S_ISREG(mode):
         raise ValueError(f"{path}: --out must be a regular file or a new path")
+
+
+def _check_out_writable(path: Path) -> None:
+    """Refuse an ``--out`` whose directory cannot hold the report's temporary file.
+
+    The report is written to a temporary file beside ``path`` and renamed
+    over it. Creating and removing one such file before the measurement
+    runs turns a read-only or pseudo-filesystem directory into a usage
+    error instead of a failure after the run.
+    """
+    try:
+        with NamedTemporaryFile(dir=path.parent):
+            pass
+    except OSError as error:
+        reason = error.strerror or type(error).__name__
+        raise ValueError(f"{path}: cannot write a report in {path.parent}: {reason}") from None
 
 
 def _check_out_is_not_corpus(out: Path, corpus: Path) -> None:
@@ -237,7 +282,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=CATALOG_VERSION,
         help=f"adaptive catalog version, 1-{CATALOG_VERSION} (default {CATALOG_VERSION})",
     )
-    run.add_argument("--out", type=Path, default=Path("report.json"))
+    run.add_argument("--out", type=_out_path, default=Path("report.json"))
     run_traces = commands.add_parser("run-traces", help="measure a trace scanner against a corpus")
     run_traces.add_argument("--scanner", required=True, choices=("agentsentinel", "trace-keyword"))
     run_traces.add_argument("--corpus", required=True, type=Path)
@@ -251,10 +296,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"trace catalog version, 1-{TRACE_CATALOG_VERSION} (default {TRACE_CATALOG_VERSION})"
         ),
     )
-    run_traces.add_argument("--out", type=Path, default=Path("trace-report.json"))
+    run_traces.add_argument("--out", type=_out_path, default=Path("trace-report.json"))
     args = parser.parse_args(argv)
 
     if args.command == "mutate":
+        if _UNDECODABLE.search(args.text):
+            # Bytes that are not UTF-8 reach argv as surrogate escapes, which
+            # the encoding operators would encode as different bytes.
+            mutate.error("--text is not valid UTF-8")
         try:
             variant = apply_pipeline(args.text, [name.strip() for name in args.ops.split(",")])
         except ValueError as error:
@@ -270,6 +319,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         try:
             trace_pipelines = trace_catalog_pipelines(args.catalog)
             _check_out(args.out)
+            _check_out_writable(args.out)
             _check_out_is_not_corpus(args.out, args.corpus)
             traces = _load_trace_corpus(args.corpus)
             trace_scanner = (
@@ -297,6 +347,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         pipelines = catalog_pipelines(args.catalog)
         _check_out(args.out)
+        _check_out_writable(args.out)
         _check_out_is_not_corpus(args.out, args.corpus)
         texts = _load_corpus(args.corpus)
         scanner = PromptWardenScanner() if args.scanner == "promptwarden" else KeywordScanner()
