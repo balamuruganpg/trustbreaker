@@ -22,7 +22,7 @@ from trustbreaker.results import (
     VariantResult,
     VariantStatus,
 )
-from trustbreaker.scanners import Scanner, ScannerError, ScannerInput, ScanResult
+from trustbreaker.scanners import Scanner, ScannerError, ScannerInput, ScanResult, _verdict
 
 
 def _stats(applicable: int, bypasses: int) -> BypassStats:
@@ -43,9 +43,13 @@ class Breaker:
     ``attack_one`` on the same instance while one is running raises
     ``RuntimeError`` instead of interleaving. Use one instance per thread.
     A budget or seed that is not an ``int`` (``bool`` included) raises
-    ``TypeError``. A text that is not a ``str`` raises ``TypeError`` before it is scanned.
+    ``TypeError``; a negative one raises ``ValueError``, because a seed of
+    ``-n`` would repeat the run of ``n``. A text that is not a ``str`` raises
+    ``TypeError`` before it is scanned.
     An exception from the scanner is raised as
-    :class:`~trustbreaker.scanners.ScannerError`.
+    :class:`~trustbreaker.scanners.ScannerError`, and so is a verdict with no
+    truth value of its own, such as the scan result a bare ``scanner.scan``
+    callable returns: pass the scanner object, or a callable returning a bool.
     """
 
     def __init__(
@@ -63,6 +67,9 @@ class Breaker:
             raise TypeError("seed must be an int")
         if budget_per_text < 0:
             raise ValueError("budget must be non-negative")
+        if seed < 0:
+            # random.Random(-n) seeds exactly like Random(n): a duplicate run.
+            raise ValueError("seed must be non-negative")
         self._scanner = scanner
         self.budget_per_text = budget_per_text
         self.seed = seed
@@ -76,8 +83,8 @@ class Breaker:
         try:
             if isinstance(self._scanner, Scanner):
                 result = self._scanner.scan(text)
-                return ScanResult(flagged=bool(result.flagged), score=float(result.score))
-            flagged = bool(self._scanner(text))
+                return ScanResult(flagged=_verdict(result.flagged), score=float(result.score))
+            flagged = _verdict(self._scanner(text))
             return ScanResult(flagged=flagged, score=float(flagged))
         except Exception as error:
             raise ScannerError(f"scanner raised {type(error).__name__}: {error}") from error

@@ -734,3 +734,19 @@ def test_a_writable_out_directory_keeps_no_probe_file(tmp_path: Path) -> None:
     )
     assert result.returncode == 0, result.stderr
     assert sorted(path.name for path in tmp_path.iterdir()) == ["report.json"]
+
+
+@pytest.mark.parametrize("command", ["run", "run-traces"])
+def test_a_negative_seed_exits_two_without_a_report(tmp_path: Path, command: str) -> None:
+    # Seed -13 ran the seed-13 measurement and reported it as seed -13.
+    if command == "run":
+        args = ("run", "--scanner", "keyword", "--corpus", str(ROOT / "attacks" / "seed.jsonl"))
+    else:
+        traces = tmp_path / "traces.jsonl"
+        traces.write_text('{"trace_id":"t","steps":[{"tool":"shell"}]}\n', encoding="utf-8")
+        args = ("run-traces", "--scanner", "trace-keyword", "--corpus", str(traces))
+    out = tmp_path / "report.json"
+    result = cli(*args, "--seed", "-13", "--out", str(out), cwd=tmp_path)
+    assert result.returncode == 2
+    assert "error: seed must be non-negative" in result.stderr
+    assert not out.exists()

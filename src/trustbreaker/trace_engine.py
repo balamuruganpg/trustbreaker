@@ -9,7 +9,7 @@ from trustbreaker._guard import RunGuard
 from trustbreaker.bandit import UCB1, Exclusions
 from trustbreaker.operators import Pipeline, catalog_operator_names, check_pipelines
 from trustbreaker.results import ArmStats, BypassStats, VariantStatus
-from trustbreaker.scanners import ScannerError, ScanResult, TraceScanner
+from trustbreaker.scanners import ScannerError, ScanResult, TraceScanner, _verdict
 from trustbreaker.trace_results import TraceAttackResult, TraceBreakReport, TraceVariantResult
 from trustbreaker.traceops import (
     TRACE_OPERATORS,
@@ -70,7 +70,10 @@ class TraceBreaker:
     :class:`~trustbreaker.scanners.ScannerError`.
 
     A budget or seed that is not an ``int`` (``bool`` included) raises
-    ``TypeError``. A trace that is not a mapping raises ``TypeError`` before it is scanned.
+    ``TypeError``; a negative one raises ``ValueError``, because a seed of
+    ``-n`` would repeat the run of ``n``. A trace that is not a mapping raises
+    ``TypeError`` before it is scanned; any other mapping is measured as the
+    ``dict`` of its items.
     A trace must carry a ``steps`` list of step objects (dicts), a
     ``trace_id`` that is a string if present, and nest at most ``MAX_TRACE_DEPTH`` levels; otherwise
     ``ValueError`` is raised before the trace is scanned.
@@ -91,6 +94,9 @@ class TraceBreaker:
             raise TypeError("seed must be an int")
         if budget_per_trace < 0:
             raise ValueError("budget must be non-negative")
+        if seed < 0:
+            # random.Random(-n) seeds exactly like Random(n): a duplicate run.
+            raise ValueError("seed must be non-negative")
         self._scanner = scanner
         self.budget_per_trace = budget_per_trace
         self.seed = seed
@@ -105,7 +111,7 @@ class TraceBreaker:
     def _scan(self, trace: dict[str, Any]) -> ScanResult:
         try:
             result = self._scanner.scan(trace)
-            return ScanResult(flagged=bool(result.flagged), score=float(result.score))
+            return ScanResult(flagged=_verdict(result.flagged), score=float(result.score))
         except Exception as error:
             raise ScannerError(f"scanner raised {type(error).__name__}: {error}") from error
 
@@ -121,6 +127,10 @@ class TraceBreaker:
     def _attack_one(self, trace: dict[str, Any]) -> TraceAttackResult:
         if not isinstance(trace, Mapping):
             raise TypeError(f"a trace must be a mapping, not {type(trace).__name__}")
+        if not isinstance(trace, dict):
+            # Variants are dicts. Serialized as a non-dict mapping, the
+            # original would never match an unchanged variant.
+            trace = dict(trace)
         steps = trace.get("steps")
         if not isinstance(steps, list) or not all(isinstance(step, dict) for step in steps):
             # Trace operators read each step as an object.

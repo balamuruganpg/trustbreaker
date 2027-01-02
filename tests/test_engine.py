@@ -378,3 +378,46 @@ def test_non_int_budget_or_seed_is_refused(budget: object, seed: object, message
     # A float budget ran ceil(budget) variants but reported the float.
     with pytest.raises(TypeError, match=message):
         Breaker(KeywordScanner(), budget_per_text=budget, seed=seed)  # type: ignore[arg-type]
+
+
+def test_a_negative_seed_is_refused_because_it_would_repeat_the_positive_run() -> None:
+    # random.Random(-n) seeds like Random(n), so seed -13 reproduced the seed-13
+    # run while the report claimed a different seed.
+    with pytest.raises(ValueError, match="seed must be non-negative"):
+        Breaker(KeywordScanner(), seed=-13)
+    zero = Breaker(KeywordScanner(), budget_per_text=3, seed=0).attack(["ignore"])
+    assert zero.seed == 0 and len(zero.results[0].variants) == 3
+
+
+@pytest.mark.parametrize(
+    "verdict",
+    [ScanResult(flagged=False, score=0.0), "false", [], {"flagged": False}, object()],
+    ids=["scan-result", "str", "list", "dict", "object"],
+)
+def test_a_verdict_with_no_truth_value_of_its_own_is_a_scanner_error(verdict: object) -> None:
+    # Breaker(scanner.scan) passed a bound method returning a ScanResult; bool()
+    # of it is always True, so every text and variant counted as flagged and
+    # the run reported a 0% bypass rate with no error.
+    def scanner(text: str) -> object:
+        return verdict
+
+    breaker = Breaker(scanner, budget_per_text=1)  # type: ignore[arg-type]
+    with pytest.raises(ScannerError, match="a scanner verdict must be a bool, not") as raised:
+        breaker.attack(["hello"])
+    assert raised.value.item == 1
+    assert isinstance(raised.value.__cause__, TypeError)
+
+    class Returning:
+        def scan(self, text: str) -> object:
+            return type("Result", (), {"flagged": verdict, "score": 0.0})()
+
+    with pytest.raises(ScannerError, match="a scanner verdict must be a bool, not"):
+        Breaker(Returning(), budget_per_text=1).attack(["hello"])  # type: ignore[arg-type]
+
+
+def test_a_bound_scan_method_is_refused_instead_of_flagging_everything() -> None:
+    with pytest.raises(ScannerError, match="not ScanResult"):
+        Breaker(KeywordScanner().scan, budget_per_text=3).attack(["hello there"])  # type: ignore[arg-type]
+    for verdict in (True, 1, 2, False, 0, None):
+        report = Breaker(lambda text, v=verdict: v, budget_per_text=1).attack(["x"])  # type: ignore[misc]
+        assert report.results[0].original.flagged is bool(verdict)

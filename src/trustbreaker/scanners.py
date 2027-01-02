@@ -44,6 +44,20 @@ class ScannerError(RuntimeError):
         self.item = item
 
 
+def _verdict(value: object) -> bool:
+    """Convert a scanner's flagged verdict to ``bool``.
+
+    A type that defines its own truth value (``bool``, ``int``, NumPy's
+    ``bool_``) converts with ``bool()``. Any other value, such as the scan
+    result a bare ``scanner.scan`` callable returns, a string, or a
+    container, would be truthy whatever it says, so every text would count
+    as flagged. It is refused with ``TypeError``.
+    """
+    if getattr(type(value), "__bool__", None) is None:
+        raise TypeError(f"a scanner verdict must be a bool, not {type(value).__name__}")
+    return bool(value)
+
+
 class ScanLike(Protocol):
     @property
     def flagged(self) -> bool: ...

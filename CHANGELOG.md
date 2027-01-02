@@ -129,6 +129,31 @@
 
 ### Fixed
 
+- `Breaker` and `TraceBreaker` raise `ScannerError` (cause `TypeError: a
+  scanner verdict must be a bool, not …`) for a verdict whose type has no
+  truth value of its own: a scan result, a string, a container, or a plain
+  object. `Breaker(scanner.scan)`, a bound method that returns a
+  `ScanResult`, counted every text as flagged because `bool()` of the result
+  object is always true. With `KeywordScanner().scan` on one injection and
+  one benign text at budget 10, the run reported 20 applicable variants and
+  a 0% bypass rate with no error, where the scanner object reports 10
+  applicable variants and 70%. `bool`, `int` (`flagged=2`
+  still counts once), and `None` verdicts are unchanged, and the bundled
+  scanners return `bool`, so no published number moves.
+- `Breaker` and `TraceBreaker` raise `ValueError` for a negative seed, and
+  `run` / `run-traces --seed -N` exit 2 before the measurement. Python's
+  `random.Random(-n)` seeds exactly like `Random(n)`, so `--seed -13` wrote
+  a report identical to `--seed 13` except for `seed: -13`, and a seed sweep
+  over ±n counted each run twice under different labels. Seed 0 and every
+  positive seed are unchanged, and every published run uses seed 13, so no
+  published number moves.
+- `TraceBreaker` measures a trace given as a non-dict mapping (such as
+  `MappingProxyType`) as the `dict` of its items. Before, the original's
+  dedup key was the mapping's `repr`, so a pipeline that left the trace
+  unchanged was still scanned and counted as a variant: on a one-step shell
+  trace the same input reported 2 applicable variants and a 50% bypass rate
+  as a mapping, against 1 and 100% as a `dict`. Dict traces, including every
+  CLI and benchmark trace, are unchanged.
 - `Breaker` and `TraceBreaker` raise `TypeError` for a budget or seed that is
   not an `int` (`bool` included). A float budget such as `2.5` ran three
   variants per text while the report recorded `budget_per_text: 2.5`, and

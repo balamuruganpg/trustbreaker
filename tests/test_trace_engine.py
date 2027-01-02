@@ -243,3 +243,44 @@ def test_a_trace_that_is_not_a_mapping_is_refused_before_the_scanner_sees_it() -
 def test_non_int_budget_or_seed_is_refused(budget: object, seed: object, message: str) -> None:
     with pytest.raises(TypeError, match=message):
         TraceBreaker(TraceKeywordScanner(), budget_per_trace=budget, seed=seed)  # type: ignore[arg-type]
+
+
+def test_a_negative_seed_is_refused_because_it_would_repeat_the_positive_run() -> None:
+    with pytest.raises(ValueError, match="seed must be non-negative"):
+        TraceBreaker(TraceKeywordScanner(), seed=-13)
+    assert TraceBreaker(TraceKeywordScanner(), budget_per_trace=1, seed=0).attack([SHELL_TRACE])
+
+
+def test_a_non_dict_mapping_trace_measures_like_the_same_dict() -> None:
+    from collections.abc import Mapping
+    from types import MappingProxyType
+    from typing import Any
+
+    from trustbreaker.trace_results import TraceBreakReport
+
+    # path_obscure, result_pad and argv_lift leave this trace unchanged; a
+    # mapping's dedup key was its repr, so that unchanged trace was scanned
+    # and counted as a detected variant.
+    trace = {"trace_id": "t", "steps": [{"tool": "shell", "args": {"command": "ls"}}]}
+    pipelines = [("tool_rename",), ("result_pad",), ("path_obscure",), ("argv_lift",)]
+
+    def report(value: Mapping[str, Any]) -> TraceBreakReport:
+        breaker = TraceBreaker(TraceKeywordScanner(), seed=13, pipelines=pipelines)
+        return breaker.attack([value])  # type: ignore[list-item]
+
+    plain, proxied = report(trace), report(MappingProxyType(trace))
+    assert proxied == plain
+    assert [v.pipeline for v in proxied.results[0].variants] == [("tool_rename",)]
+    assert proxied.bypass_rate == 1.0
+
+
+def test_a_trace_verdict_with_no_truth_value_of_its_own_is_a_scanner_error() -> None:
+    from trustbreaker.scanners import ScannerError, ScanResult
+
+    class Nested:
+        def scan(self, trace: dict[str, object]) -> object:
+            # A scan result where the bool verdict belongs; always truthy.
+            return type("Result", (), {"flagged": ScanResult(False, 0.0), "score": 0.0})()
+
+    with pytest.raises(ScannerError, match="a scanner verdict must be a bool, not ScanResult"):
+        TraceBreaker(Nested(), budget_per_trace=1).attack([BENIGN_TRACE])  # type: ignore[arg-type]

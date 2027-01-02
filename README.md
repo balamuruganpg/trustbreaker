@@ -127,7 +127,7 @@ The `run` command reads UTF-8 JSONL with a string `text` and the label
 so `--corpus ../promptwarden/evals/corpus.jsonl` selects the 81 injection rows
 the corpus benchmarks use. It prints a summary table and writes `report.json` by
 default. Use `--out` to set the path, `--budget` to set the maximum number of
-unique variants scanned per text, and `--seed` to control tie-breaking. A
+unique variants scanned per text, and `--seed` (0 or more) to control tie-breaking. A
 completed measurement exits successfully at any bypass rate. Usage errors
 exit with status 2.
 
