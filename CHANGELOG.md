@@ -129,6 +129,13 @@
 
 ### Fixed
 
+- `run` / `run-traces` exit 2 before the measurement when `--out` is a
+  symlink to a file open as the process's standard input, output, or error.
+  Linux `/dev/stdout` is such a link. With output redirected to a file
+  (`--out /dev/stdout > report.json`), the run exited 0 and atomically
+  replaced the link with the report, which as root replaces `/dev/stdout`
+  itself. The redirected file got only the summary table. A symlink to any
+  other regular file is still replaced and its target left untouched.
 - `Breaker` and `TraceBreaker` raise `ScannerError` (cause `TypeError: a
   scanner verdict must be a bool, not …`) for a verdict whose type has no
   truth value of its own: a scan result, a string, a container, or a plain

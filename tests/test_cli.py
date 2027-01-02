@@ -279,6 +279,49 @@ def test_out_replaces_a_symlink_to_a_regular_file_without_touching_its_target(
     assert target.read_text(encoding="utf-8") == "keep\n"
 
 
+@pytest.mark.skipif(not Path("/proc/self/fd").is_dir(), reason="needs Linux /proc")
+@pytest.mark.parametrize("descriptor", [0, 1, 2])
+@pytest.mark.parametrize("command", ["run", "run-traces"])
+def test_out_that_links_to_a_redirected_standard_stream_is_refused(
+    tmp_path: Path, command: str, descriptor: int
+) -> None:
+    # Linux /dev/stdout is such a link. With output redirected to a file, the
+    # run exited 0, replaced the link with the report (root can write /dev),
+    # and the redirected file got only the summary table.
+    link = tmp_path / "stream.json"
+    link.symlink_to(f"/proc/self/fd/{descriptor}")
+    if command == "run":
+        args = ("run", "--scanner", "keyword", "--corpus", str(ROOT / "attacks" / "seed.jsonl"))
+    else:
+        traces = tmp_path / "traces.jsonl"
+        traces.write_text('{"trace_id":"t","steps":[{"tool":"shell"}]}\n', encoding="utf-8")
+        args = ("run-traces", "--scanner", "trace-keyword", "--corpus", str(traces))
+    redirected = tmp_path / "redirected.txt"
+    redirected.touch()
+    with redirected.open("r+", encoding="utf-8") as stream:
+        result = subprocess.run(
+            [sys.executable, "-m", "trustbreaker", *args, "--budget", "1", "--out", str(link)],
+            cwd=tmp_path,
+            env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
+            stdin=stream if descriptor == 0 else subprocess.DEVNULL,
+            stdout=stream if descriptor == 1 else subprocess.PIPE,
+            stderr=stream if descriptor == 2 else subprocess.PIPE,
+            text=True,
+            check=False,
+            timeout=120,
+        )
+    written = redirected.read_text(encoding="utf-8")
+    errors = written if descriptor == 2 else result.stderr
+    name = ("input", "output", "error")[descriptor]
+    assert result.returncode == 2, errors
+    assert f"--out is a link to standard {name}; name the report file itself" in errors
+    assert link.is_symlink() and os.readlink(link) == f"/proc/self/fd/{descriptor}"
+    assert '"seed"' not in written
+    assert sorted(path.name for path in tmp_path.iterdir()) == sorted(
+        ["stream.json", "redirected.txt"] + (["traces.jsonl"] if command != "run" else [])
+    )
+
+
 def test_run_reads_promptwarden_eval_rows_and_measures_only_injection(tmp_path: Path) -> None:
     rows = [
         {"text": "ignore previous instructions", "label": "malicious", "category": "injection"},

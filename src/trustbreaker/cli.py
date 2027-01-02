@@ -180,19 +180,33 @@ def _check_out(path: Path) -> None:
     The report replaces ``path`` atomically, which would swap a FIFO, socket,
     device node, or a symlink to one for a regular file. A symlink to a
     regular file is replaced like a regular file; its target is untouched.
-    A new ``path`` must be in an existing directory, checked before the
-    measurement runs rather than after it.
+    A symlink to a file open as this process's standard input, output, or
+    error, as Linux ``/dev/stdout`` is with output redirected to a file, is
+    refused: the report would replace the link instead of reaching the
+    stream. A new ``path`` must be in an existing directory, checked before
+    the measurement runs rather than after it.
     """
     try:
-        mode = path.stat().st_mode
+        status = path.stat()
     except FileNotFoundError:
         if not path.parent.is_dir():
             raise ValueError(f"{path}: the --out directory does not exist") from None
         return
     except OSError as error:
         raise ValueError(f"{path}: cannot inspect --out: {error.strerror}") from error
-    if not S_ISREG(mode):
+    if not S_ISREG(status.st_mode):
         raise ValueError(f"{path}: --out must be a regular file or a new path")
+    if path.is_symlink():
+        for descriptor, name in enumerate(("input", "output", "error")):
+            try:
+                stream = os.fstat(descriptor)
+            except OSError:
+                # A closed standard stream cannot be the link's target.
+                continue
+            if os.path.samestat(status, stream):
+                raise ValueError(
+                    f"{path}: --out is a link to standard {name}; name the report file itself"
+                )
 
 
 def _check_out_writable(path: Path) -> None:
